@@ -18,8 +18,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const envPath = join(root, "backend", ".env");
 const rotate = process.argv.includes("--rotate");
 
-const PROJECT_REF = process.env.SUPABASE_PROJECT_REF ?? "ylkdmznaqnfeviqptrxi";
-const POOLER_HOST = process.env.SUPABASE_POOLER_HOST ?? "aws-0-ap-southeast-2.pooler.supabase.com";
+const PROJECT_REF = process.env.SUPABASE_PROJECT_REF ?? "ungdqnpagwvtzmjazzos";
+const POOLER_HOST = process.env.SUPABASE_POOLER_HOST ?? "aws-1-ap-southeast-1.pooler.supabase.com";
 
 function scramVerifier(password) {
   const salt = randomBytes(16);

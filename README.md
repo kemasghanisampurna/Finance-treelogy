@@ -86,7 +86,9 @@ ke project Supabase (SQL editor atau MCP) sebelum men-deploy kode yang membutuhk
 
 ## Kinerja
 
-Database ada di Sydney; dari VPS satu bolak-balik ±235 ms. Karena itu API mengirim tiap operasi sebagai
+Database ada di Singapura (project `omnichannel-sg`, ref `ungdqnpagwvtzmjazzos`, sejak 28 Nov 2026;
+sebelumnya Sydney, ±235 ms); dari VPS satu bolak-balik ±20 ms. Cara pindahnya ada di
+`deploy/region-migration/RUNBOOK.md`. Meski sudah dekat, API tetap mengirim tiap operasi sebagai
 **satu** statement dalam satu bolak-balik (`DB_SINGLE_ROUND_TRIP=true`: protokol simple dengan literal
 dollar-quote bertag acak, lihat `backend/src/db.rs`), koneksi pool selalu hangat dan hanya di-ping bila
 menganggur > 60 detik, data master di-cache di memori, dan respons dikompresi Brotli/Zstd.

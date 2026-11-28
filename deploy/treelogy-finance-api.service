@@ -1,0 +1,35 @@
+[Unit]
+Description=Treelogy Finance API (Rust)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tfinance
+Group=tfinance
+EnvironmentFile=/etc/treelogy-finance/api.env
+ExecStart=/opt/treelogy-finance/api/treelogy-finance-api
+Restart=always
+RestartSec=2
+# Finish in-flight requests on stop (the server shuts down gracefully on SIGTERM).
+TimeoutStopSec=20
+
+# The process needs the network and nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

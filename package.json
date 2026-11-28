@@ -1,0 +1,18 @@
+{
+  "name": "treelogy-finance",
+  "private": true,
+  "description": "Treelogy Finance: database migrations and their tests. The API is in backend/ (Rust), the web app in web/ (Astro).",
+  "type": "module",
+  "scripts": {
+    "test:db": "vitest run tests/db",
+    "db:fingerprint": "vitest run tests/db/fingerprint.test.ts --disable-console-intercept",
+    "db:credentials": "node scripts/make-db-credentials.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-socket": "^0.3.1",
+    "@types/node": "^24.19.4",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

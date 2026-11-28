@@ -1,0 +1,24 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import RecordForm from "@/islands/RecordForm";
+import { UUID_RE, query } from "@/lib/api";
+import { CONTACT_FIELDS } from "@/lib/fields";
+import { canWrite } from "@/lib/permissions";
+import type { Contact } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const contact = await query<Contact | null>(Astro.locals, "contacts.get", { id });
+if (!contact) return Astro.rewrite("/404");
+if (!canWrite(Astro.locals.me.role) || contact.channel) return Astro.redirect(`/kontak/${id}`);
+const { receivable: _r, payable: _p, channel: _c, created_at: _t, ...initial } = contact;
+---
+
+<App title={`Ubah ${contact.name}`}>
+  <PageHeader title={`Ubah ${contact.name}`} back={{ href: `/kontak/${id}`, label: contact.name }} />
+  <Section class="max-w-3xl">
+    <RecordForm client:load fields={CONTACT_FIELDS} initial={initial} op="contact.save" fixed={{ id }} submitLabel="Simpan perubahan" success="Kontak diperbarui." href={`/kontak/${id}`} cancelHref={`/kontak/${id}`} />
+  </Section>
+</App>

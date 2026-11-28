@@ -1,0 +1,40 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import StatementGroup from "@/components/StatementGroup.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatPercent } from "@/lib/format";
+import { incomeStatement } from "@/lib/reports";
+import type { AccountBalance } from "@/lib/types";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const range = rangeOf(Astro.url);
+const pl = incomeStatement(await query<AccountBalance[]>(Astro.locals, "balances", { from: range.from, to: range.to }));
+const q = `?dari=${range.from}&sampai=${range.to}`;
+const pct = (value: number) => (pl.revenue.total === 0 ? "" : formatPercent((value / pl.revenue.total) * 100));
+const groups = [pl.revenue, pl.cogs, pl.expense, pl.otherIncome, pl.otherExpense];
+const rows = [
+  ...groups.flatMap((g) => g.lines.map((l) => ({ bagian: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
+  { bagian: "Laba kotor", kode: "", akun: "", jumlah: pl.grossProfit },
+  { bagian: "Laba operasional", kode: "", akun: "", jumlah: pl.operatingProfit },
+  { bagian: "Laba bersih", kode: "", akun: "", jumlah: pl.netProfit },
+];
+---
+
+<App title="Laba rugi">
+  <Report title="Laporan Laba Rugi" period={describeRange(range)} narrow csv={{ columns: [{ key: "bagian", label: "Bagian" }, { key: "kode", label: "Kode" }, { key: "akun", label: "Akun" }, { key: "jumlah", label: "Jumlah" }], rows }}>
+    <Filters slot="controls" range={range} />
+    <table class="tbl tbl-tight">
+      <StatementGroup group={pl.revenue} query={q} />
+      <StatementGroup group={pl.cogs} query={q} />
+      <tbody><tr class="text-base font-semibold"><td>Laba kotor <span class="ml-2 text-xs font-normal text-muted-foreground">{pct(pl.grossProfit)}</span></td><td class="right"><Money value={pl.grossProfit} parens /></td></tr></tbody>
+      <StatementGroup group={pl.expense} query={q} />
+      <tbody><tr class="text-base font-semibold"><td>Laba operasional <span class="ml-2 text-xs font-normal text-muted-foreground">{pct(pl.operatingProfit)}</span></td><td class="right"><Money value={pl.operatingProfit} parens /></td></tr></tbody>
+      {pl.otherIncome.lines.length > 0 ? <StatementGroup group={pl.otherIncome} query={q} /> : null}
+      {pl.otherExpense.lines.length > 0 ? <StatementGroup group={pl.otherExpense} query={q} /> : null}
+      <tfoot><tr class="text-base"><td>Laba bersih <span class="ml-2 text-xs font-normal text-muted-foreground">{pct(pl.netProfit)}</span></td><td class="right"><Money value={pl.netProfit} parens prefix tone={pl.netProfit < 0 ? "negative" : "default"} /></td></tr></tfoot>
+    </table>
+  </Report>
+</App>

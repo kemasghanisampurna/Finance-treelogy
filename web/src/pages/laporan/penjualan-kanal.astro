@@ -1,0 +1,51 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatAmount, formatPercent } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = { channel: string; name: string; orders: number; gross: number; shipping: number; tax: number; cogs: number; fees: number; settled: number; open_receivable: number };
+const range = rangeOf(Astro.url);
+const rows = (await query<Row[]>(Astro.locals, "reports.sales_by_channel", { from: range.from, to: range.to })).filter((r) => r.orders > 0 || r.fees > 0);
+const sum = (key: keyof Row) => rows.reduce((s, r) => s + Number(r[key]), 0);
+const margin = (r: { gross: number; cogs: number; tax: number }) => (r.gross - r.tax === 0 ? null : ((r.gross - r.tax - r.cogs) / (r.gross - r.tax)) * 100);
+---
+
+<App title="Penjualan per kanal">
+  <Report
+    title="Penjualan per Kanal"
+    period={describeRange(range)}
+    description="Penjualan dihitung dari harga jual setelah diskon penjual. Potongan adalah yang tercatat pada pencairan di periode ini, sehingga bisa berasal dari penjualan periode sebelumnya."
+    csv={{ columns: [{ key: "name", label: "Kanal" }, { key: "orders", label: "Pesanan" }, { key: "gross", label: "Penjualan" }, { key: "shipping", label: "Termasuk ongkir" }, { key: "tax", label: "PPN" }, { key: "cogs", label: "HPP" }, { key: "fees", label: "Potongan kanal" }, { key: "open_receivable", label: "Belum dicairkan" }], rows }}
+  >
+    <Filters slot="controls" range={range} />
+    <table class="tbl tbl-tight">
+      <thead><tr><th>Kanal</th><th class="right">Pesanan</th><th class="right">Penjualan</th><th class="right">HPP</th><th class="right">Laba kotor</th><th class="right">Margin</th><th class="right">Potongan kanal</th><th class="right">Belum dicairkan</th></tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(r.channel)}&dari=${range.from}&sampai=${range.to}`} class="hover:underline">{r.name}</a></td>
+            <td class="right num">{formatAmount(r.orders)}</td>
+            <td class="right"><Money value={r.gross} /></td>
+            <td class="right"><Money value={r.cogs} dash /></td>
+            <td class="right"><Money value={r.gross - r.tax - r.cogs} parens /></td>
+            <td class="right num">{margin(r) === null ? "–" : formatPercent(margin(r)!)}</td>
+            <td class="right"><Money value={r.fees} dash /></td>
+            <td class="right"><Money value={r.open_receivable} dash /></td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Total</td><td class="right num">{formatAmount(sum("orders"))}</td><td class="right"><Money value={sum("gross")} /></td><td class="right"><Money value={sum("cogs")} /></td>
+          <td class="right"><Money value={sum("gross") - sum("tax") - sum("cogs")} parens /></td>
+          <td class="right num">{margin({ gross: sum("gross"), cogs: sum("cogs"), tax: sum("tax") }) === null ? "–" : formatPercent(margin({ gross: sum("gross"), cogs: sum("cogs"), tax: sum("tax") })!)}</td>
+          <td class="right"><Money value={sum("fees")} /></td><td class="right"><Money value={sum("open_receivable")} /></td>
+        </tr>
+      </tfoot>
+    </table>
+  </Report>
+</App>

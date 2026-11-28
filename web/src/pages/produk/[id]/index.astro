@@ -1,0 +1,99 @@
+---
+import { PencilIcon } from "lucide-react";
+
+import Badge from "@/components/Badge.astro";
+import DetailList from "@/components/DetailList.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import { UUID_RE, query } from "@/lib/api";
+import { formatDate, formatQty, formatRupiah } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+type Product = {
+  id: string; sku: string; name: string; kind: string; unit: string; sell_price: number; buy_price: number; unit_cost: number;
+  effective_cost: number; track_inventory: boolean; is_active: boolean; qty: number;
+  components: { component_id: string; sku: string; name: string; qty: number; unit_cost: number }[];
+  moves: { date: string; qty: number; unit_cost: number; value: number; source: string; note: string; entry_id: string | null }[];
+};
+const SOURCE: Record<string, string> = { document: "Faktur", channel_order: "Penjualan kanal", adjustment: "Stok opname", opening: "Stok awal" };
+const KIND: Record<string, string> = { goods: "Barang", bundle: "Bundel", service: "Jasa" };
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const product = await query<Product | null>(Astro.locals, "products.get", { id });
+if (!product) return Astro.rewrite("/404");
+const me = Astro.locals.me;
+const margin = product.sell_price > 0 && product.effective_cost > 0 ? ((product.sell_price - product.effective_cost) / product.sell_price) * 100 : null;
+---
+
+<App title={product.name}>
+  <PageHeader title={product.name} back={{ href: "/produk", label: "Produk" }}>
+    <span slot="below" class="flex flex-wrap items-center gap-2 pt-1"><span class="font-mono text-xs text-muted-foreground">{product.sku}</span><Badge>{KIND[product.kind] ?? product.kind}</Badge>{product.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}</span>
+    <Fragment slot="actions">
+      {canWrite(me.role) ? <a href={`/produk/${product.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a> : null}
+      {
+        canAdmin(me.role) ? (
+          <ConfirmButton client:idle op="product.delete" args={{ id: product.id }} label="Hapus" title={`Hapus produk ${product.sku}?`} description="Produk yang sudah punya transaksi tidak dapat dihapus; nonaktifkan saja lewat Ubah." confirmLabel="Ya, hapus" success="Produk dihapus." href="/produk" />
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  <div class="space-y-6">
+    <Section>
+      <DetailList
+        items={[
+          { label: "Harga jual", value: formatRupiah(product.sell_price) },
+          { label: product.kind === "bundle" ? "HPP (jumlah komponen)" : "HPP per unit", value: product.kind === "service" ? "–" : formatRupiah(product.effective_cost) },
+          { label: "Margin kotor", value: margin === null ? "–" : `${margin.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` },
+          { label: "Stok menurut buku", value: product.track_inventory ? `${formatQty(product.qty)} ${product.unit}` : "Tidak dilacak" },
+        ]}
+      />
+    </Section>
+
+    {
+      product.kind === "bundle" ? (
+        <Section title="Komponen bundel" flush>
+          <table class="tbl">
+            <thead><tr><th>SKU</th><th>Nama</th><th class="right">Jumlah</th><th class="right">HPP per unit</th><th class="right">HPP</th></tr></thead>
+            <tbody>
+              {product.components.map((c) => (
+                <tr><td><a href={`/produk/${c.component_id}`} class="rowlink font-mono text-xs">{c.sku}</a></td><td>{c.name}</td><td class="right num">{formatQty(c.qty)}</td><td class="right"><Money value={c.unit_cost} /></td><td class="right"><Money value={c.unit_cost * c.qty} /></td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td colspan="4">HPP bundel</td><td class="right"><Money value={product.effective_cost} /></td></tr></tfoot>
+          </table>
+        </Section>
+      ) : null
+    }
+
+    {
+      product.track_inventory ? (
+        <Section title="Mutasi stok terakhir" description="50 pergerakan terbaru" flush>
+          {product.moves.length > 0 ? (
+            <table class="tbl tbl-tight">
+              <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th><th class="right">Jumlah</th><th class="right">Nilai</th></tr></thead>
+              <tbody>
+                {product.moves.map((m) => (
+                  <tr>
+                    <td class="whitespace-nowrap">{formatDate(m.date)}</td>
+                    <td>{SOURCE[m.source] ?? m.source}</td>
+                    <td class="max-w-md truncate">{m.entry_id ? <a href={`/jurnal/${m.entry_id}`} class="hover:underline">{m.note || "Lihat jurnal"}</a> : m.note || "–"}</td>
+                    <td class="right num">{m.qty > 0 ? "+" : ""}{formatQty(m.qty)}</td>
+                    <td class="right"><Money value={m.value} parens /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <EmptyState title="Belum ada mutasi stok" description="Stok bertambah lewat faktur pembelian atau stok awal, dan berkurang saat terjual." />
+          )}
+        </Section>
+      ) : null
+    }
+  </div>
+</App>

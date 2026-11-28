@@ -1,0 +1,26 @@
+---
+import { PasswordForm } from "@/islands/AuthForms";
+import { backend } from "@/lib/api";
+import type { Profile } from "@/lib/types";
+import Auth from "@/layouts/Auth.astro";
+
+// Reachable both by choice and when forced, so read the profile directly.
+const profile = (await (await backend(Astro.locals.cookie, "/api/auth/session")).json()) as Profile;
+const forced = Boolean(profile.member?.must_change_password);
+---
+
+<Auth title="Ubah kata sandi">
+  <div class="space-y-6">
+    <div class="space-y-1.5">
+      <h1 class="text-2xl font-semibold tracking-tight">{forced ? "Buat kata sandi Anda" : "Ubah kata sandi"}</h1>
+      <p class="text-muted-foreground">
+        {
+          forced
+            ? "Kata sandi sementara dari admin hanya untuk masuk pertama kali. Ganti dengan kata sandi pribadi sebelum melanjutkan."
+            : "Kata sandi baru berlaku untuk masuk berikutnya."
+        }
+      </p>
+    </div>
+    <PasswordForm client:load email={profile.member?.email ?? ""} forced={forced} />
+  </div>
+</Auth>

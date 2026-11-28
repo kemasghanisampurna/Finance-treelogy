@@ -1,0 +1,56 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import App from "@/layouts/App.astro";
+
+const groups = [
+  {
+    title: "Laporan keuangan",
+    items: [
+      { href: "/laporan/laba-rugi", title: "Laba rugi", text: "Pendapatan, harga pokok, beban, dan laba bersih dalam satu periode." },
+      { href: "/laporan/neraca", title: "Neraca", text: "Posisi aset, kewajiban, dan ekuitas pada satu tanggal." },
+      { href: "/laporan/arus-kas", title: "Arus kas", text: "Dari mana kas masuk dan ke mana kas keluar: operasional, investasi, pendanaan." },
+      { href: "/laporan/neraca-saldo", title: "Neraca saldo", text: "Saldo awal, mutasi debit/kredit, dan saldo akhir setiap akun." },
+    ],
+  },
+  {
+    title: "Piutang & hutang",
+    items: [
+      { href: "/laporan/umur-piutang", title: "Umur piutang", text: "Siapa yang belum membayar dan sudah berapa lama, termasuk dana yang ditahan marketplace." },
+      { href: "/laporan/umur-hutang", title: "Umur hutang", text: "Tagihan supplier dan biaya yang belum dibayar, menurut jatuh temponya." },
+    ],
+  },
+  {
+    title: "Penjualan & persediaan",
+    items: [
+      { href: "/laporan/penjualan-kanal", title: "Penjualan per kanal", text: "Penjualan, harga pokok, potongan, dan margin tiap kanal." },
+      { href: "/laporan/penjualan-produk", title: "Penjualan per produk", text: "Jumlah terjual, pendapatan, dan margin tiap SKU." },
+      { href: "/laporan/persediaan", title: "Persediaan", text: "Stok dan nilai persediaan per produk pada satu tanggal." },
+    ],
+  },
+  {
+    title: "Pajak",
+    items: [{ href: "/laporan/pajak", title: "Ringkasan PPN", text: "Dasar pengenaan dan PPN keluaran/masukan per tarif, untuk bahan pelaporan." }],
+  },
+];
+---
+
+<App title="Laporan">
+  <PageHeader title="Laporan" description="Semua laporan dihitung langsung dari buku besar saat dibuka, dapat dicetak ke PDF dan diekspor ke CSV." />
+  <div class="space-y-8">
+    {
+      groups.map((group) => (
+        <section>
+          <h2 class="mb-3 text-xs font-medium tracking-wider text-muted-foreground uppercase">{group.title}</h2>
+          <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {group.items.map((item) => (
+              <a href={item.href} class="card block p-4 transition-shadow hover:ring-foreground/25">
+                <p class="font-medium">{item.title}</p>
+                <p class="mt-1 text-muted-foreground">{item.text}</p>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+  </div>
+</App>

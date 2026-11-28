@@ -1,0 +1,97 @@
+---
+/**
+ * One GET form for a list's filters. Fields submit on change (search after a
+ * short pause), so the URL is always the state: shareable, and Back works.
+ * Put <input>/<select class="field"> elements inside; use the named helpers
+ * below for search and period.
+ */
+import { SearchIcon } from "lucide-react";
+
+import { RANGE_PRESETS, describeRange, type DateRange } from "@/lib/format";
+import { param } from "@/lib/url";
+
+interface Props {
+  /** Show a search box bound to ?q= with this placeholder. */
+  search?: string;
+  /** Show the period picker for this resolved range. */
+  range?: DateRange & { preset: string | null };
+  /** Query params to carry along unchanged (e.g. the active tab). */
+  keep?: string[];
+}
+const { search, range, keep = [] } = Astro.props;
+---
+
+<form method="get" action={Astro.url.pathname} data-filters data-print="hide" class="flex flex-wrap items-center gap-2">
+  {keep.map((key) => (param(Astro.url, key) ? <input type="hidden" name={key} value={param(Astro.url, key)} /> : null))}
+  {
+    search ? (
+      <label class="relative w-full sm:w-64">
+        <span class="sr-only">{search}</span>
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <input type="search" name="q" value={param(Astro.url, "q")} placeholder={search} class="field pl-8" autocomplete="off" />
+      </label>
+    ) : null
+  }
+  {
+    range ? (
+      <>
+        <label class="sr-only" for="f-periode">Periode</label>
+        <select id="f-periode" name="periode" class="field w-auto" data-period>
+          {RANGE_PRESETS.map((preset) => (
+            <option value={preset.key} selected={range.preset === preset.key}>{preset.label}</option>
+          ))}
+          <option value="" selected={range.preset === null}>Rentang sendiri…</option>
+        </select>
+        <span data-custom-range class:list={["items-center gap-1.5", range.preset === null ? "flex" : "hidden"]}>
+          <input type="date" name="dari" value={range.from} aria-label="Dari tanggal" class="field w-auto" disabled={range.preset !== null} />
+          <span class="text-muted-foreground">–</span>
+          <input type="date" name="sampai" value={range.to} aria-label="Sampai tanggal" class="field w-auto" disabled={range.preset !== null} />
+        </span>
+        {range.preset !== null ? <span class="text-xs text-muted-foreground">{describeRange(range)}</span> : null}
+      </>
+    ) : null
+  }
+  <slot />
+  <noscript><button class="btn btn-outline">Terapkan</button></noscript>
+</form>
+
+<script>
+  // Delegated once: filter forms submit themselves when a field changes.
+  if (!document.documentElement.dataset.filtersReady) {
+    document.documentElement.dataset.filtersReady = "1";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const submit = (form: HTMLFormElement) => {
+      // Empty fields would only clutter the URL.
+      for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[name], select[name]")) {
+        if (field.value === "") field.disabled = true;
+      }
+      form.requestSubmit();
+    };
+    document.addEventListener("change", (event) => {
+      const field = event.target as HTMLElement;
+      const form = field.closest<HTMLFormElement>("form[data-filters]");
+      if (!form || (field as HTMLInputElement).type === "search") return;
+      if (field.matches("[data-period]")) {
+        const custom = (field as HTMLSelectElement).value === "";
+        const box = form.querySelector<HTMLElement>("[data-custom-range]");
+        box?.classList.toggle("hidden", !custom);
+        box?.classList.toggle("flex", custom);
+        for (const input of box?.querySelectorAll("input") ?? []) input.disabled = !custom;
+        if (custom) return;
+      }
+      if (field.matches('input[type="date"]')) {
+        const dates = [...form.querySelectorAll<HTMLInputElement>('[data-custom-range] input[type="date"]')];
+        if (dates.some((input) => !input.value)) return;
+      }
+      submit(form);
+    });
+    document.addEventListener("input", (event) => {
+      const field = event.target as HTMLInputElement;
+      if (field.type !== "search") return;
+      const form = field.closest<HTMLFormElement>("form[data-filters]");
+      if (!form) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => submit(form), 400);
+    });
+  }
+</script>

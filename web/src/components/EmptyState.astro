@@ -1,0 +1,16 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description } = Astro.props;
+---
+
+<div class="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+  <span class="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5"><slot name="icon" /></span>
+  <div class="space-y-1">
+    <p class="font-medium">{title}</p>
+    {description ? <p class="mx-auto max-w-md text-muted-foreground">{description}</p> : null}
+  </div>
+  <slot />
+</div>

@@ -1,0 +1,42 @@
+[package]
+name = "treelogy-finance-api"
+version = "0.1.0"
+edition = "2024"
+description = "API for Treelogy Finance: one database round trip per request, in-memory master data, compressed responses"
+license = "UNLICENSED"
+publish = false
+rust-version = "1.85"
+
+[dependencies]
+# HTTP server. Only what is used: HTTP/1 behind nginx, JSON bodies, query strings.
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+# Zero-copy response bodies: JSON from the database is passed through untouched.
+bytes = { version = "1", default-features = false, features = ["std"] }
+# Loads backend/.env in development.
+dotenvy = { version = "0.15", default-features = false }
+# Verifies Supabase access tokens (ES256) locally. Pure-Rust crypto, no C toolchain.
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+# In-memory cache for master data.
+moka = { version = "0.12", default-features = false, features = ["future"] }
+# Talks to Supabase Auth (sign-in, refresh, password change, signing keys).
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+# PostgreSQL through the Supabase transaction pooler.
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "json"] }
+thiserror = { version = "2", default-features = false, features = ["std"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+# Response compression (Brotli, Zstandard, gzip), request timeout, access log.
+tower-http = { version = "0.7", default-features = false, features = ["compression-br", "compression-zstd", "compression-gzip", "timeout", "trace"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "ansi", "env-filter", "std"] }
+# Session user ids, and random tags for dollar-quoted literals.
+uuid = { version = "1", default-features = false, features = ["std", "serde", "v4"] }
+
+[profile.release]
+# Small, fast binary for the VPS: whole-program optimisation, no unwinding tables.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

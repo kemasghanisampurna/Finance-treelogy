@@ -1,0 +1,50 @@
+---
+import { ClientRouter } from "astro:transitions";
+
+import { APP_NAME } from "@/lib/constants";
+import "@/styles/global.css";
+
+interface Props {
+  title?: string;
+}
+const { title } = Astro.props;
+---
+
+<!doctype html>
+{/* No cross-fade between pages: a work tool should change screens at once, and the page stays clickable. */}
+<html lang="id" transition:animate="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#f3f4ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121a18" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title ? `${title} · ${APP_NAME}` : APP_NAME}</title>
+    {/* Applied before first paint so a dark-mode user never sees a white flash. */}
+    <script is:inline>
+      (() => {
+        const apply = () => {
+          const stored = localStorage.getItem("fin-theme");
+          document.documentElement.classList.toggle("dark", stored === "dark");
+        };
+        apply();
+        document.addEventListener("astro:after-swap", apply);
+      })();
+    </script>
+    {/* Page changes swap the document in place and prefetch on hover: no full reloads. */}
+    <ClientRouter />
+    <script>
+      // The router replaces <head> on every page change, which would drop style
+      // tags that libraries added at runtime (the toast styles). Carry them over.
+      document.addEventListener("astro:before-swap", (event) => {
+        for (const style of document.head.querySelectorAll("style")) {
+          if (style.textContent?.includes("data-sonner-toaster")) event.newDocument.head.append(style.cloneNode(true));
+        }
+      });
+    </script>
+  </head>
+  <body class="min-h-dvh">
+    <slot />
+  </body>
+</html>

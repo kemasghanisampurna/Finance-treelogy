@@ -1,0 +1,23 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import JournalForm from "@/islands/JournalForm";
+import { UUID_RE, batch } from "@/lib/api";
+import { todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, JournalEntry } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const { entry, accounts } = await batch<{ entry: JournalEntry | null; accounts: AccountOption[] }>(Astro.locals, {
+  entry: { op: "journal.get", args: { id } },
+  accounts: { op: "accounts.options" },
+});
+if (!entry) return Astro.rewrite("/404");
+if (!canWrite(Astro.locals.me.role) || entry.source !== "manual" || entry.status !== "posted") return Astro.redirect(`/jurnal/${id}`);
+---
+
+<App title={`Ubah ${entry.entry_no}`}>
+  <PageHeader title={`Ubah jurnal ${entry.entry_no}`} back={{ href: `/jurnal/${id}`, label: entry.entry_no }} />
+  <JournalForm client:load accounts={accounts} today={todayISO()} initial={entry} />
+</App>

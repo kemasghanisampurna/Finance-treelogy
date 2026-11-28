@@ -1,0 +1,17 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import JournalForm from "@/islands/JournalForm";
+import { query } from "@/lib/api";
+import { todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/jurnal");
+const accounts = await query<AccountOption[]>(Astro.locals, "accounts.options");
+---
+
+<App title="Jurnal umum baru">
+  <PageHeader title="Jurnal umum baru" back={{ href: "/jurnal", label: "Jurnal Umum" }} />
+  <JournalForm client:load accounts={accounts} today={todayISO()} />
+</App>

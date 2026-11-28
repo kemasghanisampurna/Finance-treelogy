@@ -1,0 +1,27 @@
+---
+import { ChevronLeftIcon } from "lucide-react";
+
+interface Props {
+  title: string;
+  description?: string;
+  back?: { href: string; label: string };
+}
+const { title, description, back } = Astro.props;
+---
+
+<div class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+  <div class="min-w-0 space-y-1">
+    {
+      back ? (
+        <a href={back.href} data-print="hide" class="-ml-1 inline-flex items-center gap-0.5 rounded-md px-1 text-muted-foreground transition-colors hover:text-foreground">
+          <ChevronLeftIcon className="size-4" aria-hidden="true" />
+          {back.label}
+        </a>
+      ) : null
+    }
+    <h1 class="text-2xl font-semibold tracking-tight">{title}<slot name="title-extra" /></h1>
+    {description ? <p class="max-w-3xl text-muted-foreground">{description}</p> : null}
+    <slot name="below" />
+  </div>
+  <div data-print="hide" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>
+</div>

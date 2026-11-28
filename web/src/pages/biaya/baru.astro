@@ -1,0 +1,16 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import DocumentForm from "@/islands/DocumentForm";
+import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/biaya");
+const options = await formOptions(Astro.locals);
+---
+
+<App title="Biaya baru">
+  <PageHeader title="Biaya baru" back={{ href: "/biaya", label: "Biaya" }} />
+  <DocumentForm client:load type="expense" {...options} today={todayISO()} />
+</App>

@@ -1,0 +1,43 @@
+---
+/**
+ * Frame of a report: back link, title, period controls, print and export
+ * buttons, and a letterhead that only shows on paper.
+ */
+import { PrinterIcon } from "lucide-react";
+
+import { ExportCsvButton } from "@/islands/ui";
+
+import PageHeader from "./PageHeader.astro";
+
+interface Props {
+  title: string;
+  /** "1 Nov 2026 – 30 Nov 2026" or "Per 30 Nov 2026". */
+  period: string;
+  description?: string;
+  /** Rows for the CSV download; omit to hide the button. */
+  csv?: { columns: { key: string; label: string }[]; rows: Record<string, unknown>[] };
+  /** Narrow statement layout (laba rugi, neraca) instead of full-width table. */
+  narrow?: boolean;
+}
+const { title, period, description, csv, narrow = false } = Astro.props;
+const company = Astro.locals.me.companyName;
+const filename = `${title} ${period}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+---
+
+<PageHeader title={title} description={description} back={{ href: "/laporan", label: "Laporan" }}>
+  <Fragment slot="actions">
+    <slot name="controls" />
+    {csv ? <ExportCsvButton client:idle filename={filename} columns={csv.columns} rows={csv.rows} /> : null}
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Cetak / PDF</button>
+  </Fragment>
+</PageHeader>
+
+<article class:list={["card", narrow && "mx-auto max-w-4xl"]}>
+  <header class="border-b px-5 py-4 text-center">
+    <p class="font-medium">{company}</p>
+    <h2 class="text-lg font-semibold">{title}</h2>
+    <p class="text-muted-foreground">{period}</p>
+  </header>
+  <div class="overflow-x-auto"><slot /></div>
+  <slot name="footer" />
+</article>

@@ -1,0 +1,83 @@
+---
+import { PlusIcon, UsersIcon } from "lucide-react";
+
+import Badge from "@/components/Badge.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Pagination from "@/components/Pagination.astro";
+import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
+import Tabs from "@/components/Tabs.astro";
+import { query } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/constants";
+import { formatAmount, formatRupiah } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import { pageOf, param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = {
+  id: string; name: string; company: string; is_customer: boolean; is_supplier: boolean; is_employee: boolean; is_other: boolean;
+  email: string; phone: string; is_active: boolean; receivable: number; payable: number;
+};
+const url = Astro.url;
+const writable = canWrite(Astro.locals.me.role);
+const data = await query<{ total: number; receivable: number; payable: number; rows: Row[] }>(Astro.locals, "contacts.list", {
+  kind: param(url, "tipe"), q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
+});
+const kinds = (row: Row) => [row.is_customer && "Pelanggan", row.is_supplier && "Supplier", row.is_employee && "Karyawan", row.is_other && "Lainnya"].filter(Boolean) as string[];
+---
+
+<App title="Kontak">
+  <PageHeader title="Kontak" description="Pelanggan, supplier, karyawan, dan pihak lain yang bertransaksi dengan perusahaan.">
+    {writable ? <a slot="actions" href="/kontak/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Tambah kontak</a> : null}
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-3">
+    <StatCard label="Kontak" value={formatAmount(data.total)} hint="Sesuai saringan" />
+    <StatCard label="Mereka berhutang ke kita" value={formatRupiah(data.receivable)} href="/laporan/umur-piutang" />
+    <StatCard label="Kita berhutang ke mereka" value={formatRupiah(data.payable)} href="/laporan/umur-hutang" />
+  </div>
+
+  <Section flush>
+    <Fragment slot="actions">
+      <Tabs
+        name="tipe"
+        options={[
+          { value: "", label: "Semua" },
+          { value: "customer", label: "Pelanggan" },
+          { value: "supplier", label: "Supplier" },
+          { value: "employee", label: "Karyawan" },
+          { value: "other", label: "Lainnya" },
+        ]}
+      />
+      <Filters search="Cari nama, perusahaan, telepon…" keep={["tipe"]} />
+    </Fragment>
+    {
+      data.rows.length > 0 ? (
+        <table class="tbl">
+          <thead><tr><th>Nama</th><th>Tipe</th><th>Telepon</th><th>Email</th><th class="right">Piutang</th><th class="right">Hutang</th></tr></thead>
+          <tbody>
+            {data.rows.map((row) => (
+              <tr class={row.is_active ? undefined : "text-muted-foreground"}>
+                <td><a href={`/kontak/${row.id}`} class="rowlink">{row.name}</a>{row.company ? <span class="ml-2 text-muted-foreground">{row.company}</span> : null}</td>
+                <td><span class="flex flex-wrap gap-1">{kinds(row).map((kind) => <Badge>{kind}</Badge>)}{row.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}</span></td>
+                <td>{row.phone || "–"}</td>
+                <td class="max-w-56 truncate">{row.email || "–"}</td>
+                <td class="right"><Money value={row.receivable} dash /></td>
+                <td class="right"><Money value={row.payable} dash /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <EmptyState title={param(url, "q") || param(url, "tipe") ? "Tidak ada kontak yang cocok" : "Belum ada kontak"} description="Tambahkan pelanggan dan supplier sebelum membuat faktur. Pembeli penjualan manual dari sistem omnichannel ditambahkan otomatis.">
+          <UsersIcon slot="icon" aria-hidden="true" />
+          {writable ? <a href="/kontak/baru" class="btn btn-primary">Tambah kontak</a> : null}
+        </EmptyState>
+      )
+    }
+    <Pagination slot="footer" total={data.total} pageSize={PAGE_SIZE} noun="kontak" />
+  </Section>
+</App>

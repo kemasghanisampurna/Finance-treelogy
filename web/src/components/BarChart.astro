@@ -1,0 +1,82 @@
+---
+/**
+ * Grouped bar chart rendered on the server as plain SVG: no chart library,
+ * no JavaScript. A data table for screen readers sits next to it.
+ */
+import { formatRupiah, formatRupiahCompact } from "@/lib/format";
+
+interface Props {
+  title: string;
+  labels: string[];
+  series: { name: string; color: string; values: number[] }[];
+  height?: number;
+}
+const { title, labels, series, height = 240 } = Astro.props;
+
+const W = 760;
+const pad = { top: 12, right: 8, bottom: 26, left: 62 };
+const innerW = W - pad.left - pad.right;
+const innerH = height - pad.top - pad.bottom;
+const all = series.flatMap((s) => s.values);
+const max = Math.max(1, ...all);
+const min = Math.min(0, ...all);
+// Round the axis to a tidy step so the gridlines carry readable figures.
+const rawStep = (max - min) / 4;
+const magnitude = 10 ** Math.floor(Math.log10(rawStep || 1));
+const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rawStep) ?? rawStep;
+const top = Math.ceil(max / step) * step;
+const bottom = Math.floor(min / step) * step;
+const y = (value: number) => pad.top + innerH - ((value - bottom) / (top - bottom || 1)) * innerH;
+const ticks: number[] = [];
+for (let t = bottom; t <= top + step / 2; t += step) ticks.push(t);
+const band = innerW / Math.max(labels.length, 1);
+const barW = Math.max(3, Math.min(22, (band * 0.72) / series.length));
+---
+
+<figure>
+  <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={title} class="h-auto w-full">
+    {
+      ticks.map((t) => (
+        <g>
+          <line x1={pad.left} x2={W - pad.right} y1={y(t)} y2={y(t)} class="stroke-border" stroke-width="1" />
+          <text x={pad.left - 8} y={y(t) + 4} text-anchor="end" class="fill-muted-foreground text-[11px]">{formatRupiahCompact(t).replace("Rp ", "")}</text>
+        </g>
+      ))
+    }
+    {
+      labels.map((label, i) => (
+        <g>
+          {series.map((s, j) => {
+            const value = s.values[i] ?? 0;
+            const x = pad.left + band * i + (band - barW * series.length) / 2 + barW * j;
+            const y0 = y(Math.max(value, 0));
+            const h = Math.max(Math.abs(y(value) - y(0)), value === 0 ? 0 : 1);
+            return (
+              <rect x={x} y={y0} width={barW - 1.5} height={h} rx="2" fill={s.color}>
+                <title>{`${label} · ${s.name}: ${formatRupiah(value)}`}</title>
+              </rect>
+            );
+          })}
+          <text x={pad.left + band * i + band / 2} y={height - 8} text-anchor="middle" class="fill-muted-foreground text-[11px]">{label}</text>
+        </g>
+      ))
+    }
+  </svg>
+  <figcaption class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    {series.map((s) => (
+      <span class="inline-flex items-center gap-1.5">
+        <span class="size-2.5 rounded-sm" style={`background:${s.color}`} />
+        {s.name}
+      </span>
+    ))}
+  </figcaption>
+  <table class="sr-only">
+    <caption>{title}</caption>
+    <thead><tr><th>Periode</th>{series.map((s) => <th>{s.name}</th>)}</tr></thead>
+    <tbody>
+      {labels.map((label, i) => (
+        <tr><th>{label}</th>{series.map((s) => <td>{formatRupiah(s.values[i] ?? 0)}</td>)}</tr>
+      ))}
+    </tbody>
+  </table>
+</figure>

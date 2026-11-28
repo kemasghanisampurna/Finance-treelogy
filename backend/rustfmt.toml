@@ -1,0 +1,2 @@
+# One readable line for the SQL-heavy call sites; everything else is rustfmt's default.
+max_width = 120

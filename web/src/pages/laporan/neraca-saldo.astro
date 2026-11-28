@@ -1,0 +1,55 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange } from "@/lib/format";
+import type { AccountBalance } from "@/lib/types";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const range = rangeOf(Astro.url);
+const all = await query<AccountBalance[]>(Astro.locals, "balances", { from: range.from, to: range.to });
+const rows = all.filter((a) => a.opening !== 0 || a.debit !== 0 || a.credit !== 0);
+// Debit-positive balances split into the conventional debit and credit columns.
+const dr = (value: number) => (value > 0 ? value : 0);
+const cr = (value: number) => (value < 0 ? -value : 0);
+const sum = (pick: (a: AccountBalance) => number) => rows.reduce((s, a) => s + pick(a), 0);
+const q = `?dari=${range.from}&sampai=${range.to}`;
+const csv = rows.map((a) => ({ kode: a.code, akun: a.name, kategori: a.category_name, awal_debit: dr(a.opening), awal_kredit: cr(a.opening), debit: a.debit, kredit: a.credit, akhir_debit: dr(a.closing), akhir_kredit: cr(a.closing) }));
+---
+
+<App title="Neraca saldo">
+  <Report
+    title="Neraca Saldo"
+    period={describeRange(range)}
+    csv={{ columns: [{ key: "kode", label: "Kode" }, { key: "akun", label: "Akun" }, { key: "kategori", label: "Kategori" }, { key: "awal_debit", label: "Saldo awal debit" }, { key: "awal_kredit", label: "Saldo awal kredit" }, { key: "debit", label: "Mutasi debit" }, { key: "kredit", label: "Mutasi kredit" }, { key: "akhir_debit", label: "Saldo akhir debit" }, { key: "akhir_kredit", label: "Saldo akhir kredit" }], rows: csv }}
+  >
+    <Filters slot="controls" range={range} />
+    <table class="tbl tbl-tight">
+      <thead>
+        <tr><th rowspan="2">Kode</th><th rowspan="2">Akun</th><th colspan="2" class="text-center!">Saldo awal</th><th colspan="2" class="text-center!">Mutasi</th><th colspan="2" class="text-center!">Saldo akhir</th></tr>
+        <tr><th class="right">Debit</th><th class="right">Kredit</th><th class="right">Debit</th><th class="right">Kredit</th><th class="right">Debit</th><th class="right">Kredit</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((a) => (
+          <tr>
+            <td class="font-mono text-xs">{a.code}</td>
+            <td><a href={`/akun/${a.account_id}${q}`} class="hover:underline">{a.name}</a></td>
+            <td class="right"><Money value={dr(a.opening)} dash /></td><td class="right"><Money value={cr(a.opening)} dash /></td>
+            <td class="right"><Money value={a.debit} dash /></td><td class="right"><Money value={a.credit} dash /></td>
+            <td class="right"><Money value={dr(a.closing)} dash /></td><td class="right"><Money value={cr(a.closing)} dash /></td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2">Total</td>
+          <td class="right"><Money value={sum((a) => dr(a.opening))} /></td><td class="right"><Money value={sum((a) => cr(a.opening))} /></td>
+          <td class="right"><Money value={sum((a) => a.debit)} /></td><td class="right"><Money value={sum((a) => a.credit)} /></td>
+          <td class="right"><Money value={sum((a) => dr(a.closing))} /></td><td class="right"><Money value={sum((a) => cr(a.closing))} /></td>
+        </tr>
+      </tfoot>
+    </table>
+  </Report>
+</App>

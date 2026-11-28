@@ -1,0 +1,24 @@
+---
+import { formatAmount, formatRupiah, toNumber } from "@/lib/format";
+
+interface Props {
+  value: unknown;
+  /** Show the "Rp" prefix. Dense tables read better without it. */
+  prefix?: boolean;
+  /** Accounting style: negatives in brackets. */
+  parens?: boolean;
+  /** Show a dash instead of zero. */
+  dash?: boolean;
+  tone?: "positive" | "negative" | "muted" | "default";
+  class?: string;
+}
+const { value, prefix = false, parens = false, dash = false, tone = "default", class: className } = Astro.props;
+const n = toNumber(value);
+let text: string;
+if (dash && n === 0) text = "–";
+else if (prefix) text = formatRupiah(n, { parens });
+else text = n < 0 ? (parens ? `(${formatAmount(-n)})` : `-${formatAmount(-n)}`) : formatAmount(n);
+const toneClass = { positive: "text-positive", negative: "text-negative", muted: "text-muted-foreground", default: "" }[tone];
+---
+
+<span class:list={["num", toneClass, className]}>{text}</span>

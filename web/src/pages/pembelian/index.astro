@@ -1,0 +1,19 @@
+---
+import { PlusIcon } from "lucide-react";
+
+import DocumentList from "@/components/DocumentList.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+const writable = canWrite(Astro.locals.me.role);
+---
+
+<App title="Pembelian">
+  <PageHeader title="Pembelian" description="Faktur dari supplier: pembelian barang jadi, bahan baku, kemasan, dan jasa yang dibayar kemudian.">
+    {writable ? <a slot="actions" href="/pembelian/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Buat faktur pembelian</a> : null}
+  </PageHeader>
+  <DocumentList types={["purchase_invoice"]} contactLabel="Supplier" noun="faktur" paidLabel="Dibayar 30 hari terakhir" emptyTitle="Belum ada faktur pembelian" emptyDescription="Catat tagihan dari supplier di sini. Barang yang stoknya dilacak otomatis menambah persediaan; hutangnya muncul di laporan umur hutang sampai dibayar.">
+    {writable ? <a slot="empty-action" href="/pembelian/baru" class="btn btn-primary">Buat faktur pembelian</a> : null}
+  </DocumentList>
+</App>

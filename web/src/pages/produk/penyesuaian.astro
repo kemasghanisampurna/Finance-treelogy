@@ -1,0 +1,21 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import StockAdjust from "@/islands/StockAdjust";
+import { query } from "@/lib/api";
+import { todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { ProductRow } from "@/islands/ProductCosts";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/produk");
+const rows = (await query<ProductRow[]>(Astro.locals, "reports.inventory", {})).filter((row) => row.kind === "goods" && row.track_inventory && row.is_active);
+---
+
+<App title="Penyesuaian stok">
+  <PageHeader
+    title="Penyesuaian stok"
+    description="Samakan stok di pembukuan dengan hasil hitung fisik (stok opname), atau catat stok awal saat mulai memakai sistem."
+    back={{ href: "/produk", label: "Produk" }}
+  />
+  <StockAdjust client:load rows={rows} today={todayISO()} />
+</App>

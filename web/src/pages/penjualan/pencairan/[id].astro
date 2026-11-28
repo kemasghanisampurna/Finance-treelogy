@@ -1,0 +1,82 @@
+---
+import Badge from "@/components/Badge.astro";
+import DetailList from "@/components/DetailList.astro";
+import JournalLines from "@/components/JournalLines.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import { UUID_RE, query } from "@/lib/api";
+import { formatAmount, formatDate, formatDateTime, formatRupiah } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { JournalEntry } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+type Settlement = {
+  id: string; settle_no: string; channel: string; channel_name: string; date: string; cash_account_name: string;
+  gross_amount: number; fee_total: number; net_amount: number; reference: string; memo: string; status: "posted" | "void";
+  void_reason: string; created_at: string; fees: { account_name: string; description: string; amount: number }[];
+  orders: { count: number; gross: number }; journal: JournalEntry | null;
+};
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const s = await query<Settlement | null>(Astro.locals, "settlements.get", { id });
+if (!s) return Astro.rewrite("/404");
+const me = Astro.locals.me;
+const locked = Boolean(me.lockDate) && s.date <= me.lockDate!;
+---
+
+<App title={`Pencairan ${s.settle_no}`}>
+  <PageHeader title={`Pencairan ${s.settle_no}`} back={{ href: "/penjualan?tab=pencairan", label: "Pencairan" }}>
+    <span slot="title-extra" class="ml-3 align-middle">{s.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : <Badge tone="positive">Tercatat</Badge>}</span>
+    {
+      canWrite(me.role) && s.status === "posted" && !locked ? (
+        <ConfirmButton
+          slot="actions"
+          client:idle
+          op="settlement.void"
+          args={{ id: s.id }}
+          label="Batalkan"
+          title={`Batalkan pencairan ${s.settle_no}?`}
+          description="Jurnalnya dibatalkan, piutang kanal kembali bertambah, dan pesanan yang ditandai menjadi belum dicairkan lagi."
+          confirmLabel="Ya, batalkan"
+          withReason
+          success={`Pencairan ${s.settle_no} dibatalkan.`}
+        />
+      ) : null
+    }
+  </PageHeader>
+
+  {s.status === "void" && s.void_reason ? <p class="card mb-6 p-3 text-muted-foreground">Alasan pembatalan: {s.void_reason}</p> : null}
+
+  <div class="space-y-6">
+    <Section>
+      <DetailList
+        items={[
+          { label: "Kanal", value: s.channel_name },
+          { label: "Tanggal dana masuk", value: formatDate(s.date) },
+          { label: "Masuk ke", value: s.cash_account_name },
+          { label: "No. referensi", value: s.reference },
+          { label: "Pesanan yang ditandai", value: `${formatAmount(s.orders.count)} pesanan · ${formatRupiah(s.orders.gross)}` },
+          { label: "Dicatat", value: formatDateTime(s.created_at) },
+          { label: "Catatan", value: s.memo },
+        ]}
+      />
+    </Section>
+
+    <Section title="Rincian" flush>
+      <table class="tbl">
+        <tbody>
+          <tr><td>Dana diterima di rekening</td><td class="right"><Money value={s.net_amount} prefix /></td></tr>
+          {s.fees.map((fee) => (
+            <tr><td>{fee.description || "Potongan"} <span class="text-muted-foreground">· {fee.account_name}</span></td><td class="right"><Money value={fee.amount} prefix /></td></tr>
+          ))}
+        </tbody>
+        <tfoot><tr><td>Nilai penjualan yang dilunasi</td><td class="right"><Money value={s.gross_amount} prefix /></td></tr></tfoot>
+      </table>
+    </Section>
+
+    <Section title="Jurnal" flush><JournalLines entry={s.journal} /></Section>
+  </div>
+</App>

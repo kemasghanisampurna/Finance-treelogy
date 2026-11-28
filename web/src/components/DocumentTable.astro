@@ -1,0 +1,54 @@
+---
+import { DOC_META, docHref } from "@/lib/constants";
+import { formatDate } from "@/lib/format";
+import type { DocumentListRow } from "@/lib/types";
+
+import DocStatus from "./DocStatus.astro";
+import Money from "./Money.astro";
+
+interface Props {
+  rows: DocumentListRow[];
+  /** Label of the contact column, e.g. "Pelanggan". */
+  contactLabel?: string;
+  /** Show due date and balance (invoices, bills) or the cash account (cash transactions). */
+  mode?: "receivable" | "cash";
+  /** Show the document type (lists that mix types). */
+  showType?: boolean;
+}
+const { rows, contactLabel = "Kontak", mode = "receivable", showType = false } = Astro.props;
+---
+
+<table class="tbl">
+  <thead>
+    <tr>
+      <th>Tanggal</th>
+      <th>Nomor</th>
+      {showType ? <th>Jenis</th> : null}
+      <th>{contactLabel}</th>
+      {mode === "receivable" ? <th>Jatuh tempo</th> : <th>Akun</th>}
+      <th>Status</th>
+      {mode === "receivable" ? <th class="right">Sisa tagihan</th> : null}
+      <th class="right">Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map((doc) => (
+        <tr class={doc.status === "void" ? "text-muted-foreground" : undefined}>
+          <td class="whitespace-nowrap">{formatDate(doc.date)}</td>
+          <td><a href={docHref(doc.doc_type, doc.id)} class="rowlink font-mono text-xs">{doc.doc_no}</a></td>
+          {showType ? <td>{DOC_META[doc.doc_type].label}</td> : null}
+          <td class="max-w-64 truncate">{doc.contact_name ?? (doc.memo || "–")}</td>
+          {mode === "receivable" ? (
+            <td class="whitespace-nowrap">{doc.due_date ? formatDate(doc.due_date) : "–"}</td>
+          ) : (
+            <td class="max-w-56 truncate">{doc.doc_type === "transfer" ? `${doc.cash_account_name} → ${doc.to_account_name}` : (doc.cash_account_name ?? "–")}</td>
+          )}
+          <td><DocStatus status={doc.status} dueDate={doc.due_date} /></td>
+          {mode === "receivable" ? <td class="right"><Money value={doc.status === "void" ? 0 : doc.balance_due} dash /></td> : null}
+          <td class="right"><Money value={doc.total} /></td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

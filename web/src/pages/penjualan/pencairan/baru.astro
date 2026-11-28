@@ -1,0 +1,24 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import SettlementForm from "@/islands/SettlementForm";
+import { batch } from "@/lib/api";
+import { todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, Channel } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/penjualan?tab=pencairan");
+const { channels, accounts } = await batch<{ channels: Channel[]; accounts: AccountOption[] }>(Astro.locals, {
+  channels: { op: "channels.list" },
+  accounts: { op: "accounts.options" },
+});
+---
+
+<App title="Catat pencairan">
+  <PageHeader
+    title="Catat pencairan dana"
+    description="Dana penjualan yang ditransfer marketplace atau payment gateway ke rekening, atau pelunasan penjualan manual."
+    back={{ href: "/penjualan?tab=pencairan", label: "Pencairan" }}
+  />
+  <SettlementForm client:load channels={channels.filter((c) => c.earns_revenue)} accounts={accounts} today={todayISO()} defaultChannel={Astro.url.searchParams.get("kanal") ?? undefined} />
+</App>

@@ -1,0 +1,28 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import RecordForm from "@/islands/RecordForm";
+import { CONTACT_FIELDS } from "@/lib/fields";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/kontak");
+// Arriving from a form's "add supplier" link pre-ticks the right type.
+const kind = Astro.url.searchParams.get("tipe");
+---
+
+<App title="Kontak baru">
+  <PageHeader title="Kontak baru" back={{ href: "/kontak", label: "Kontak" }} />
+  <Section class="max-w-3xl">
+    <RecordForm
+      client:load
+      fields={CONTACT_FIELDS}
+      initial={{ is_customer: kind !== "supplier", is_supplier: kind === "supplier", is_active: true }}
+      op="contact.save"
+      submitLabel="Simpan kontak"
+      success="Kontak tersimpan."
+      href="/kontak/{id}"
+      cancelHref="/kontak"
+    />
+  </Section>
+</App>

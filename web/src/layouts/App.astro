@@ -1,0 +1,206 @@
+---
+import { ChevronDownIcon, KeyRoundIcon, LockIcon, LogOutIcon, MenuIcon, MoonIcon, PlusIcon, SunIcon } from "lucide-react";
+
+import SyncButton from "@/islands/SyncButton";
+import Toaster from "@/islands/Toaster";
+import { ROLE_LABEL } from "@/lib/constants";
+import { formatDate } from "@/lib/format";
+import { NAV, QUICK_CREATE, isActive } from "@/lib/nav";
+import { canWrite } from "@/lib/permissions";
+
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+const me = Astro.locals.me;
+const pathname = Astro.url.pathname;
+const initials =
+  me.fullName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toUpperCase() || "?";
+---
+
+<Base title={title}>
+  <a
+    href="#konten"
+    class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+  >
+    Lompat ke konten
+  </a>
+
+  {/* The sidebar keeps its identity across page changes, so it does not flicker. */}
+  <aside
+    id="sidebar"
+    data-print="hide"
+    transition:persist="sidebar"
+    class="fixed inset-y-0 left-0 z-40 flex w-60 -translate-x-full flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 data-[open]:translate-x-0 lg:translate-x-0"
+  >
+    <a href="/" class="flex h-14 shrink-0 items-center gap-2.5 px-4">
+      <span aria-hidden="true" class="grid size-8 place-items-center rounded-lg bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground">T</span>
+      <span class="grid leading-tight">
+        <span class="text-sm font-semibold text-white">Treelogy</span>
+        <span class="text-xs text-sidebar-foreground/70">Finance</span>
+      </span>
+    </a>
+    <nav aria-label="Menu utama" class="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+      {
+        NAV.map((group) => (
+          <div>
+            <p class="mb-1 px-2 text-[0.7rem] font-medium tracking-wider text-sidebar-foreground/55 uppercase">{group.label}</p>
+            <ul class="space-y-0.5">
+              {group.items.map((item) => (
+                <li>
+                  <a
+                    href={item.href}
+                    data-nav={item.href}
+                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                    class="flex h-9 items-center gap-2.5 rounded-lg px-2 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-white aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-white"
+                  >
+                    <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </nav>
+    <p class="truncate px-5 py-3 text-xs text-sidebar-foreground/55">{me.companyName}</p>
+  </aside>
+  <div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-black/40 lg:hidden" aria-hidden="true"></div>
+
+  <div class="app-main flex min-h-dvh flex-col lg:ml-60">
+    <header
+      data-print="hide"
+      class="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-5"
+    >
+      <button type="button" id="sidebar-toggle" class="btn btn-ghost btn-icon lg:hidden" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">
+        <MenuIcon aria-hidden="true" />
+      </button>
+      <div class="flex-1"></div>
+
+      {
+        me.lockDate ? (
+          <span
+            class="mr-1 hidden items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground md:inline-flex"
+            title="Transaksi sampai tanggal ini sudah ditutup dan tidak dapat diubah"
+          >
+            <LockIcon className="size-3" aria-hidden="true" />
+            Tutup buku s/d {formatDate(me.lockDate)}
+          </span>
+        ) : null
+      }
+
+      {
+        canWrite(me.role) ? (
+          <>
+            <details class="menu">
+              <summary class="btn btn-primary btn-sm" aria-label="Buat transaksi baru">
+                <PlusIcon aria-hidden="true" />
+                <span class="hidden sm:inline">Buat</span>
+              </summary>
+              <div class="menu-panel">
+                {QUICK_CREATE.map((item) => (
+                  <a href={item.href} class="menu-item">
+                    <item.icon aria-hidden="true" />
+                    {item.label}
+                  </a>
+                ))}
+              </div>
+            </details>
+            <SyncButton client:idle />
+          </>
+        ) : null
+      }
+
+      <button type="button" class="btn btn-ghost btn-icon" data-theme-toggle aria-label="Ganti tema terang/gelap" title="Tema terang / gelap">
+        <SunIcon className="hidden dark:block" aria-hidden="true" />
+        <MoonIcon className="dark:hidden" aria-hidden="true" />
+      </button>
+
+      <details class="menu">
+        <summary class="flex items-center gap-2 rounded-full py-0.5 pr-2 pl-0.5 hover:bg-muted" aria-label={`Akun ${me.fullName}`}>
+          <span class="grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
+          <span class="hidden leading-tight lg:grid">
+            <span class="max-w-36 truncate text-sm font-medium">{me.fullName}</span>
+            <span class="text-xs text-muted-foreground">{ROLE_LABEL[me.role]}</span>
+          </span>
+          <ChevronDownIcon className="hidden size-3.5 text-muted-foreground lg:block" aria-hidden="true" />
+        </summary>
+        <div class="menu-panel">
+          <div class="border-b px-2.5 pt-1 pb-2">
+            <p class="truncate font-medium">{me.fullName}</p>
+            <p class="truncate text-xs text-muted-foreground">{me.email}</p>
+          </div>
+          <a href="/ubah-sandi" class="menu-item mt-1.5"><KeyRoundIcon aria-hidden="true" />Ubah kata sandi</a>
+          <button type="button" class="menu-item" data-logout><LogOutIcon aria-hidden="true" />Keluar</button>
+        </div>
+      </details>
+    </header>
+
+    <main id="konten" class="mx-auto w-full max-w-[1400px] flex-1 px-3 py-5 md:px-6 md:py-6">
+      <slot />
+    </main>
+  </div>
+
+  <Toaster client:idle transition:persist="toaster" />
+</Base>
+
+<script>
+  // Small behaviours for the server-rendered shell. Registered once; the
+  // handlers are delegated, so they keep working across page swaps.
+  const sidebar = () => document.getElementById("sidebar");
+  const setSidebar = (open: boolean) => {
+    sidebar()?.toggleAttribute("data-open", open);
+    document.getElementById("sidebar-backdrop")?.classList.toggle("hidden", !open);
+    document.getElementById("sidebar-toggle")?.setAttribute("aria-expanded", String(open));
+  };
+
+  document.addEventListener("click", async (event) => {
+    const target = event.target as HTMLElement;
+
+    if (target.closest("#sidebar-toggle")) return setSidebar(!sidebar()?.hasAttribute("data-open"));
+    if (target.closest("#sidebar-backdrop") || target.closest("#sidebar a")) setSidebar(false);
+
+    if (target.closest("[data-theme-toggle]")) {
+      const dark = !document.documentElement.classList.contains("dark");
+      document.documentElement.classList.toggle("dark", dark);
+      localStorage.setItem("fin-theme", dark ? "dark" : "light");
+    }
+
+    if (target.closest("[data-logout]")) {
+      await fetch("/api/auth/logout", { method: "POST", headers: { "x-requested-with": "fin" } }).catch(() => undefined);
+      window.location.assign("/masuk");
+    }
+
+    // A dropdown closes when you click one of its items or anywhere outside it.
+    for (const menu of document.querySelectorAll<HTMLDetailsElement>("details.menu[open]")) {
+      const inside = menu.contains(target);
+      if (!inside || target.closest(".menu-item")) menu.open = false;
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    setSidebar(false);
+    for (const menu of document.querySelectorAll<HTMLDetailsElement>("details.menu[open]")) menu.open = false;
+  });
+
+  // The sidebar element persists across navigations, so its highlight is updated here.
+  document.addEventListener("astro:page-load", () => {
+    const path = window.location.pathname;
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("#sidebar a[data-nav]")) {
+      const href = link.dataset.nav ?? "";
+      const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  });
+</script>

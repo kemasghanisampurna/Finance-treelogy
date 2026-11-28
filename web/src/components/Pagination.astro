@@ -1,0 +1,39 @@
+---
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+
+import { formatAmount } from "@/lib/format";
+import { hrefWith, pageOf } from "@/lib/url";
+
+interface Props {
+  total: number;
+  pageSize: number;
+  noun?: string;
+}
+const { total, pageSize, noun = "baris" } = Astro.props;
+const page = pageOf(Astro.url);
+const pages = Math.max(1, Math.ceil(total / pageSize));
+const from = (page - 1) * pageSize + 1;
+const to = Math.min(page * pageSize, total);
+---
+
+{
+  total > 0 ? (
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3" data-print="hide">
+      <p class="text-muted-foreground">
+        <span class="num font-medium text-foreground">{formatAmount(from)}–{formatAmount(to)}</span> dari{" "}
+        <span class="num font-medium text-foreground">{formatAmount(total)}</span> {noun}
+      </p>
+      {pages > 1 ? (
+        <nav aria-label="Halaman" class="flex items-center gap-2">
+          <a href={hrefWith(Astro.url, { hal: page > 2 ? page - 1 : null })} class="btn btn-outline btn-sm" aria-disabled={page <= 1 ? "true" : undefined}>
+            <ChevronLeftIcon aria-hidden="true" />Sebelumnya
+          </a>
+          <span class="num text-muted-foreground">{page} / {pages}</span>
+          <a href={hrefWith(Astro.url, { hal: page + 1 })} class="btn btn-outline btn-sm" aria-disabled={page >= pages ? "true" : undefined}>
+            Berikutnya<ChevronRightIcon aria-hidden="true" />
+          </a>
+        </nav>
+      ) : null}
+    </div>
+  ) : null
+}

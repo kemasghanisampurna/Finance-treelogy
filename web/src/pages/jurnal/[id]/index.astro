@@ -1,0 +1,69 @@
+---
+import { PencilIcon } from "lucide-react";
+
+import Badge from "@/components/Badge.astro";
+import DetailList from "@/components/DetailList.astro";
+import JournalLines from "@/components/JournalLines.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import { UUID_RE, query } from "@/lib/api";
+import { DOC_META, JOURNAL_SOURCE, docHref } from "@/lib/constants";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import type { JournalEntry } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const entry = await query<JournalEntry | null>(Astro.locals, "journal.get", { id });
+if (!entry) return Astro.rewrite("/404");
+const me = Astro.locals.me;
+const locked = Boolean(me.lockDate) && entry.date <= me.lockDate!;
+const manual = entry.source === "manual";
+const editable = canWrite(me.role) && entry.status === "posted" && !locked;
+const origin =
+  entry.document ? { href: docHref(entry.document.doc_type, entry.document.id), label: `${DOC_META[entry.document.doc_type].label} ${entry.document.doc_no}` }
+  : entry.source === "settlement" && entry.source_id ? { href: `/penjualan/pencairan/${entry.source_id}`, label: "Pencairan dana" }
+  : entry.source === "opening" ? { href: "/akun/saldo-awal", label: "Saldo awal" }
+  : entry.source === "depreciation" ? { href: "/aset-tetap", label: "Penyusutan aset tetap" }
+  : null;
+---
+
+<App title={`Jurnal ${entry.entry_no}`}>
+  <PageHeader title={`Jurnal ${entry.entry_no}`} back={{ href: "/jurnal", label: "Jurnal Umum" }}>
+    <span slot="title-extra" class="ml-3 align-middle">{entry.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : <Badge>{JOURNAL_SOURCE[entry.source] ?? entry.source}</Badge>}</span>
+    <Fragment slot="actions">
+      {manual && editable ? <a href={`/jurnal/${entry.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a> : null}
+      {
+        editable && (manual || (entry.source === "opening" && canAdmin(me.role))) ? (
+          <ConfirmButton client:idle op="journal.void" args={{ id: entry.id }} label="Batalkan" title={`Batalkan jurnal ${entry.entry_no}?`} description="Jurnal tidak lagi dihitung di laporan. Nomornya tetap tersimpan sebagai jejak." confirmLabel="Ya, batalkan" withReason success="Jurnal dibatalkan." />
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  {
+    !manual && origin ? (
+      <p class="card mb-6 p-3 text-muted-foreground">
+        Jurnal ini dibuat otomatis dari <a href={origin.href} class="link">{origin.label}</a>. Untuk mengubahnya, ubah transaksi sumbernya.
+      </p>
+    ) : !manual && entry.source === "channel_order" ? (
+      <p class="card mb-6 p-3 text-muted-foreground">Jurnal ini dibuat otomatis dari pesanan omnichannel <span class="font-mono text-xs">{entry.source_ref}</span> dan mengikuti perubahan pesanannya.</p>
+    ) : null
+  }
+
+  <div class="space-y-6">
+    <Section>
+      <DetailList
+        items={[
+          { label: "Tanggal", value: formatDate(entry.date) },
+          { label: "Keterangan", value: entry.memo },
+          { label: "Dibuat", value: `${formatDateTime(entry.created_at)}${entry.created_by_name ? ` oleh ${entry.created_by_name}` : " oleh sistem"}` },
+          ...(entry.status === "void" ? [{ label: "Dibatalkan", value: `${formatDateTime(entry.voided_at)}${entry.void_reason ? ` · ${entry.void_reason}` : ""}` }] : []),
+        ]}
+      />
+    </Section>
+    <Section title="Baris jurnal" flush><JournalLines entry={entry} bare /></Section>
+  </div>
+</App>

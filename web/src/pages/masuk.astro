@@ -1,0 +1,19 @@
+---
+import { LoginForm } from "@/islands/AuthForms";
+import Auth from "@/layouts/Auth.astro";
+
+const next = Astro.url.searchParams.get("lanjut") ?? "";
+---
+
+<Auth title="Masuk">
+  <div class="space-y-6">
+    <div class="space-y-1.5">
+      <h1 class="text-2xl font-semibold tracking-tight">Masuk</h1>
+      <p class="text-muted-foreground">Gunakan akun yang dibuatkan admin finance untuk Anda.</p>
+    </div>
+    <LoginForm client:load next={next} />
+    <p class="text-xs text-muted-foreground">
+      Belum punya akun atau lupa kata sandi? Minta pemilik atau admin mengatur ulang dari menu Pengaturan → Pengguna.
+    </p>
+  </div>
+</Auth>

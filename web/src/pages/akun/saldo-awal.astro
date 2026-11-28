@@ -1,0 +1,34 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import OpeningBalances from "@/islands/OpeningBalances";
+import { batch } from "@/lib/api";
+import { addDays } from "@/lib/format";
+import { canAdmin } from "@/lib/permissions";
+import type { AccountOption } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const me = Astro.locals.me;
+if (!canAdmin(me.role)) return Astro.redirect("/akun");
+type Opening = { date: string; lines: { account_id: string; debit: number; credit: number }[] } | null;
+type Link = { key: string; account_id: string };
+const { accounts, opening, links } = await batch<{ accounts: AccountOption[]; opening: Opening; links: Link[] }>(Astro.locals, {
+  accounts: { op: "accounts.options" },
+  opening: { op: "opening.get" },
+  links: { op: "links.list" },
+});
+---
+
+<App title="Saldo awal">
+  <PageHeader
+    title="Saldo awal"
+    description="Saldo kas, bank, piutang, persediaan, aset, hutang, dan modal pada saat pembukuan dipindahkan ke sini. Dapat disimpan ulang kapan saja selama periodenya belum ditutup."
+    back={{ href: "/akun", label: "Daftar Akun" }}
+  />
+  <OpeningBalances
+    client:load
+    accounts={accounts}
+    date={opening?.date ?? addDays(me.booksStartDate, -1)}
+    lines={opening?.lines ?? []}
+    equityAccountId={links.find((link) => link.key === "opening_equity")?.account_id ?? null}
+  />
+</App>

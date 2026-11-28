@@ -1,0 +1,24 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import ProductForm from "@/islands/ProductForm";
+import { UUID_RE, batch } from "@/lib/api";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, ProductOption } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect(`/produk/${id}`);
+type Initial = Parameters<typeof ProductForm>[0]["initial"];
+const { product, ...options } = await batch<{ product: Initial | null; accounts: AccountOption[]; products: ProductOption[] }>(Astro.locals, {
+  product: { op: "products.get", args: { id } },
+  accounts: { op: "accounts.options" },
+  products: { op: "products.options" },
+});
+if (!product) return Astro.rewrite("/404");
+---
+
+<App title={`Ubah ${product.sku}`}>
+  <PageHeader title={`Ubah ${product.name}`} back={{ href: `/produk/${id}`, label: product.name }} />
+  <ProductForm client:load {...options} initial={product} />
+</App>

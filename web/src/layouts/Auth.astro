@@ -1,0 +1,33 @@
+---
+import { APP_NAME } from "@/lib/constants";
+
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<Base title={title}>
+  <div class="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <aside class="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-10 text-sidebar-foreground lg:flex">
+      <div class="flex items-center gap-3">
+        <span aria-hidden="true" class="grid size-9 place-items-center rounded-lg bg-sidebar-primary font-semibold text-sidebar-primary-foreground">T</span>
+        <span class="text-lg font-semibold text-white">{APP_NAME}</span>
+      </div>
+      <div class="max-w-md space-y-4">
+        <p class="text-3xl leading-tight font-semibold text-balance text-white">Satu buku besar untuk semua kanal penjualan.</p>
+        <p class="text-sm leading-relaxed text-sidebar-foreground/80">
+          Pesanan Shopee, Tokopedia, TikTok Shop, website, dan penjualan manual dibukukan otomatis dari data omnichannel. Tim finance
+          tinggal mencatat pencairan, biaya, dan pembelian, lalu membaca laporannya.
+        </p>
+      </div>
+      <p class="text-xs text-sidebar-foreground/60">PT Treelogy Regenerative Moringa</p>
+      <div aria-hidden="true" class="pointer-events-none absolute -right-24 -bottom-24 size-96 rounded-full bg-sidebar-primary/15 blur-3xl"></div>
+    </aside>
+    <main class="flex items-center justify-center p-6">
+      <div class="w-full max-w-sm"><slot /></div>
+    </main>
+  </div>
+</Base>

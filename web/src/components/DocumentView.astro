@@ -1,0 +1,189 @@
+---
+/**
+ * The detail page of any document: header, lines, totals, payments, journal.
+ * Used by faktur penjualan, faktur pembelian, biaya and cash transactions.
+ */
+import { PencilIcon, PrinterIcon } from "lucide-react";
+
+import ConfirmButton from "@/islands/ConfirmButton";
+import PaymentDialog from "@/islands/PaymentDialog";
+import { DOC_META, docHref } from "@/lib/constants";
+import { formatAmount, formatDate, formatDateTime, formatQty, todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, DocumentDetail } from "@/lib/types";
+
+import Badge from "./Badge.astro";
+import DetailList from "./DetailList.astro";
+import DocStatus from "./DocStatus.astro";
+import JournalLines from "./JournalLines.astro";
+import Money from "./Money.astro";
+import PageHeader from "./PageHeader.astro";
+import Section from "./Section.astro";
+
+interface Props {
+  doc: DocumentDetail;
+  accounts: AccountOption[];
+}
+const { doc, accounts } = Astro.props;
+const me = Astro.locals.me;
+const meta = DOC_META[doc.doc_type];
+const editable = canWrite(me.role) && doc.status !== "void";
+const locked = Boolean(me.lockDate) && doc.date <= me.lockDate!;
+const payable = editable && (doc.status === "open" || doc.status === "partial") && !doc.cash_account_id;
+const isTransfer = doc.doc_type === "transfer";
+const hasProducts = doc.lines.some((line) => line.product_id);
+const hasDiscount = doc.lines.some((line) => line.discount_pct > 0);
+const hasTax = doc.tax_total > 0;
+
+const details = [
+  ...(meta.contactLabel ? [{ label: meta.contactLabel, value: doc.contact_name }] : []),
+  { label: "Tanggal transaksi", value: formatDate(doc.date) },
+  ...(doc.due_date ? [{ label: "Jatuh tempo", value: formatDate(doc.due_date) }] : []),
+  ...(doc.cash_account_name ? [{ label: isTransfer ? "Dari akun" : doc.doc_type === "receive_money" ? "Disetor ke" : "Dibayar dari", value: doc.cash_account_name }] : []),
+  ...(doc.to_account_name ? [{ label: "Ke akun", value: doc.to_account_name }] : []),
+  { label: "No. referensi", value: doc.reference },
+  { label: "Dibuat", value: `${formatDateTime(doc.created_at)}${doc.created_by_name ? ` oleh ${doc.created_by_name}` : ""}` },
+];
+---
+
+<PageHeader title={`${meta.label} ${doc.doc_no}`} back={{ href: meta.listHref, label: meta.label }}>
+  <span slot="title-extra" class="ml-3 align-middle"><DocStatus status={doc.status} dueDate={doc.due_date} /></span>
+  <Fragment slot="actions">
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Cetak</button>
+    {
+      editable && !locked ? (
+        <>
+          <a href={`${docHref(doc.doc_type, doc.id)}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a>
+          <ConfirmButton
+            client:idle
+            op="document.void"
+            args={{ id: doc.id }}
+            label="Batalkan"
+            title={`Batalkan ${meta.label.toLowerCase()} ${doc.doc_no}?`}
+            description="Jurnalnya ikut dibatalkan dan transaksi ini tidak lagi dihitung di laporan. Nomornya tetap tersimpan sebagai jejak."
+            confirmLabel="Ya, batalkan"
+            withReason
+            success={`${doc.doc_no} dibatalkan.`}
+          />
+        </>
+      ) : null
+    }
+    {
+      payable ? (
+        <PaymentDialog
+          client:idle
+          direction={doc.doc_type === "sales_invoice" ? "in" : "out"}
+          document={{ id: doc.id, doc_no: doc.doc_no, balance_due: doc.balance_due, contact_name: doc.contact_name }}
+          accounts={accounts}
+          today={todayISO()}
+        />
+      ) : null
+    }
+  </Fragment>
+</PageHeader>
+
+{
+  doc.status === "void" ? (
+    <p class="card mb-6 p-3 text-muted-foreground">
+      Dibatalkan {formatDateTime(doc.voided_at)}{doc.void_reason ? ` · alasan: ${doc.void_reason}` : ""}.
+    </p>
+  ) : locked ? (
+    <p class="card mb-6 p-3 text-muted-foreground" data-print="hide">
+      Transaksi ini berada di periode yang sudah ditutup (s/d {formatDate(me.lockDate)}) sehingga tidak dapat diubah.
+    </p>
+  ) : null
+}
+
+<div class="space-y-6">
+  <Section><DetailList items={details} /></Section>
+
+  {
+    isTransfer ? (
+      <Section title="Jumlah transfer"><p class="num text-2xl font-semibold">Rp {formatAmount(doc.total)}</p></Section>
+    ) : (
+      <Section title="Rincian" flush>
+        <table class="tbl">
+          <thead>
+            <tr>
+              {hasProducts ? <th>Produk</th> : null}
+              <th>Akun</th>
+              <th>Deskripsi</th>
+              {hasProducts ? <><th class="right">Qty</th><th class="right">Harga satuan</th></> : null}
+              {hasDiscount ? <th class="right">Diskon</th> : null}
+              {hasTax ? <th>Pajak</th> : null}
+              <th class="right">Jumlah</th>
+            </tr>
+          </thead>
+          <tbody>
+            {doc.lines.map((line) => (
+              <tr>
+                {hasProducts ? <td>{line.sku ? <><span class="font-mono text-xs text-muted-foreground">{line.sku}</span> {line.product_name}</> : "–"}</td> : null}
+                <td class="whitespace-nowrap"><a href={`/akun/${line.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{line.account_code}</span> {line.account_name}</a></td>
+                <td class="text-muted-foreground">{line.description}</td>
+                {hasProducts ? <><td class="right num">{formatQty(line.qty)}</td><td class="right"><Money value={line.unit_price} /></td></> : null}
+                {hasDiscount ? <td class="right num">{line.discount_pct > 0 ? `${formatQty(line.discount_pct)}%` : "–"}</td> : null}
+                {hasTax ? <td>{line.tax_name ?? "–"}</td> : null}
+                <td class="right"><Money value={line.amount} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl slot="footer" class="ml-auto w-full max-w-xs space-y-1.5 border-t p-4 sm:border-t-0">
+          <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Subtotal</dt><dd><Money value={doc.subtotal} prefix /></dd></div>
+          {hasTax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Pajak{doc.price_includes_tax ? " (termasuk dalam harga)" : ""}</dt><dd><Money value={doc.tax_total} prefix /></dd></div> : null}
+          <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={doc.total} prefix /></dd></div>
+          {!doc.cash_account_id && doc.status !== "void" ? (
+            <>
+              <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Sudah dibayar</dt><dd><Money value={doc.amount_paid} prefix /></dd></div>
+              <div class="flex justify-between gap-4 font-semibold"><dt>Sisa tagihan</dt><dd><Money value={doc.balance_due} prefix tone={doc.balance_due > 0 ? "default" : "positive"} /></dd></div>
+            </>
+          ) : null}
+        </dl>
+      </Section>
+    )
+  }
+
+  {doc.memo ? <Section title="Catatan"><p class="whitespace-pre-line">{doc.memo}</p></Section> : null}
+
+  {
+    doc.payments.length > 0 ? (
+      <Section title="Pembayaran" flush>
+        <table class="tbl">
+          <thead><tr><th>Tanggal</th><th>Nomor</th><th>Akun</th><th>Referensi</th><th class="right">Jumlah</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {doc.payments.map((payment) => (
+              <tr class={payment.status === "void" ? "text-muted-foreground line-through decoration-muted-foreground/50" : undefined}>
+                <td class="whitespace-nowrap">{formatDate(payment.date)}</td>
+                <td class="font-mono text-xs">{payment.pay_no}</td>
+                <td>{payment.account_name}</td>
+                <td>{payment.reference || "–"}</td>
+                <td class="right"><Money value={payment.amount} /></td>
+                <td class="right no-underline" data-print="hide">
+                  {payment.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : editable ? (
+                    <ConfirmButton
+                      client:visible
+                      op="payment.void"
+                      args={{ id: payment.id }}
+                      label="Batalkan"
+                      title={`Batalkan pembayaran ${payment.pay_no}?`}
+                      description="Jurnal pembayaran dibatalkan dan sisa tagihan kembali seperti sebelum pembayaran ini."
+                      confirmLabel="Ya, batalkan"
+                      withReason
+                      success={`Pembayaran ${payment.pay_no} dibatalkan.`}
+                      variant="ghost"
+                      size="sm"
+                    />
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+
+  <Section title="Jurnal" description="Catatan buku besar yang dibuat otomatis dari transaksi ini" flush>
+    <JournalLines entry={doc.journal} />
+  </Section>
+</div>

@@ -1,0 +1,57 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import type { ProductRow } from "@/islands/ProductCosts";
+import { batch } from "@/lib/api";
+import { formatDate, formatQty, todayISO } from "@/lib/format";
+import type { AccountBalance } from "@/lib/types";
+import { asOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const date = asOf(Astro.url, todayISO());
+const { items, balances } = await batch<{ items: ProductRow[]; balances: AccountBalance[] }>(Astro.locals, {
+  items: { op: "reports.inventory", args: { as_of: date } },
+  balances: { op: "balances", args: { to: date } },
+});
+const rows = items.filter((r) => r.track_inventory && (r.qty !== 0 || r.value !== 0 || r.is_active));
+const value = rows.reduce((s, r) => s + r.value, 0);
+const ledger = balances.filter((b) => b.category === "inventory").reduce((s, b) => s + b.closing, 0);
+---
+
+<App title="Persediaan">
+  <Report
+    title="Laporan Persediaan"
+    period={`Per ${formatDate(date)}`}
+    description="Stok menurut pembukuan: masuk dari faktur pembelian dan stok awal, keluar saat terjual, dikoreksi lewat stok opname."
+    csv={{ columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Nama" }, { key: "qty", label: "Stok" }, { key: "unit", label: "Satuan" }, { key: "unit_cost", label: "HPP per unit" }, { key: "value", label: "Nilai" }], rows }}
+  >
+    <Filters slot="controls"><label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
+    <table class="tbl tbl-tight">
+      <thead><tr><th>SKU</th><th>Nama</th><th class="right">Stok</th><th class="right">HPP per unit</th><th class="right">Nilai persediaan</th></tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <td><a href={`/produk/${r.product_id}`} class="rowlink font-mono text-xs">{r.sku}</a></td>
+            <td class="max-w-md truncate">{r.name}</td>
+            <td class:list={["right num", r.qty < 0 && "text-negative"]}>{formatQty(r.qty)} {r.unit}</td>
+            <td class="right"><Money value={r.unit_cost} dash /></td>
+            <td class="right"><Money value={r.value} parens /></td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="4">Total nilai persediaan menurut kartu stok</td><td class="right"><Money value={value} parens /></td></tr>
+        <tr class="font-normal"><td colspan="4">Saldo akun persediaan di buku besar</td><td class="right"><Money value={ledger} parens /></td></tr>
+      </tfoot>
+    </table>
+    {
+      Math.abs(value - ledger) >= 1 || rows.some((r) => r.qty < 0) ? (
+        <div slot="footer" class="space-y-1 border-t p-4 text-muted-foreground">
+          {rows.some((r) => r.qty < 0) ? <p>Stok negatif berarti penjualan sudah dibukukan tetapi stok awal atau pembeliannya belum dicatat. Catat lewat Produk → Penyesuaian stok (mode stok awal) atau Faktur Pembelian.</p> : null}
+          {Math.abs(value - ledger) >= 1 ? <p>Kartu stok dan buku besar berbeda bila stok awal dicatat tanpa saldo awal akun persediaan, atau HPP diubah setelah ada mutasi.</p> : null}
+        </div>
+      ) : null
+    }
+  </Report>
+</App>

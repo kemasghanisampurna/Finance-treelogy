@@ -1,0 +1,16 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import DocumentForm from "@/islands/DocumentForm";
+import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/pembelian");
+const options = await formOptions(Astro.locals);
+---
+
+<App title="Faktur pembelian baru">
+  <PageHeader title="Faktur pembelian baru" back={{ href: "/pembelian", label: "Pembelian" }} />
+  <DocumentForm client:load type="purchase_invoice" {...options} today={todayISO()} />
+</App>

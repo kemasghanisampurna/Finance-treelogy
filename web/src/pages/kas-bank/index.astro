@@ -1,0 +1,79 @@
+---
+import { ArrowDownLeftIcon, ArrowLeftRightIcon, ArrowUpRightIcon, LandmarkIcon } from "lucide-react";
+
+import DocumentTable from "@/components/DocumentTable.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Pagination from "@/components/Pagination.astro";
+import Section from "@/components/Section.astro";
+import { batch } from "@/lib/api";
+import { CATEGORY_NAME, PAGE_SIZE } from "@/lib/constants";
+import { formatRupiah, todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountBalance, DocumentList } from "@/lib/types";
+import { pageOf, param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const url = Astro.url;
+const writable = canWrite(Astro.locals.me.role);
+const { balances, list } = await batch<{ balances: AccountBalance[]; list: DocumentList }>(Astro.locals, {
+  balances: { op: "balances", args: { to: todayISO() } },
+  list: {
+    op: "documents.list",
+    args: { types: "receive_money,spend_money,transfer", q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE },
+  },
+});
+const accounts = balances.filter((b) => (b.category === "cash_bank" || b.category === "credit_card") && (b.is_active || b.closing !== 0));
+const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a) => sum + a.closing, 0);
+---
+
+<App title="Kas & Bank">
+  <PageHeader title="Kas & Bank" description={`Total saldo kas dan bank ${formatRupiah(total, { parens: true })}`}>
+    <Fragment slot="actions">
+      {
+        writable ? (
+          <>
+            <a href="/kas-bank/transfer/baru" class="btn btn-outline"><ArrowLeftRightIcon aria-hidden="true" />Transfer</a>
+            <a href="/kas-bank/kirim-uang/baru" class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Kirim uang</a>
+            <a href="/kas-bank/terima-uang/baru" class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Terima uang</a>
+          </>
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {
+      accounts.map((account) => (
+        <a href={`/kas-bank/${account.account_id}`} class="card block p-4 transition-shadow hover:ring-foreground/25">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="truncate font-medium">{account.name}</p>
+              <p class="text-xs text-muted-foreground"><span class="font-mono">{account.code}</span> · {CATEGORY_NAME[account.category]}</p>
+            </div>
+            <LandmarkIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </div>
+          {/* A credit card's balance is what is owed, so it is shown as a positive debt. */}
+          <p class="mt-3 text-xl font-semibold"><Money value={account.category === "credit_card" ? -account.closing : account.closing} prefix parens tone={account.category === "cash_bank" && account.closing < 0 ? "negative" : "default"} /></p>
+        </a>
+      ))
+    }
+    {writable ? <a href="/akun?baru=cash_bank" class="card grid place-items-center border-dashed p-4 text-muted-foreground transition-colors hover:text-foreground">+ Tambah rekening</a> : null}
+  </div>
+
+  <Section title="Transaksi kas & bank" description="Terima uang, kirim uang, dan transfer antar rekening" flush>
+    <Filters slot="actions" search="Cari nomor, kontak, catatan…" />
+    {
+      list.rows.length > 0 ? (
+        <DocumentTable rows={list.rows} mode="cash" showType />
+      ) : (
+        <EmptyState title="Belum ada transaksi kas" description="Terima uang untuk pemasukan di luar penjualan (modal, bunga, pengembalian). Kirim uang untuk pengeluaran langsung. Pembayaran faktur dicatat dari halaman fakturnya.">
+          <LandmarkIcon slot="icon" aria-hidden="true" />
+        </EmptyState>
+      )
+    }
+    <Pagination slot="footer" total={list.total} pageSize={PAGE_SIZE} noun="transaksi" />
+  </Section>
+</App>

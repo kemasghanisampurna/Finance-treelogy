@@ -1,0 +1,80 @@
+---
+import { PencilIcon } from "lucide-react";
+
+import Badge from "@/components/Badge.astro";
+import DetailList from "@/components/DetailList.astro";
+import DocumentTable from "@/components/DocumentTable.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Pagination from "@/components/Pagination.astro";
+import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import { UUID_RE, batch } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/constants";
+import { formatRupiah } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import type { Contact, DocumentList } from "@/lib/types";
+import { pageOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const { contact, docs } = await batch<{ contact: Contact | null; docs: DocumentList }>(Astro.locals, {
+  contact: { op: "contacts.get", args: { id } },
+  docs: {
+    op: "documents.list",
+    args: { types: "sales_invoice,purchase_invoice,expense,receive_money,spend_money", contact_id: id, limit: PAGE_SIZE, offset: (pageOf(Astro.url) - 1) * PAGE_SIZE },
+  },
+});
+if (!contact) return Astro.rewrite("/404");
+const me = Astro.locals.me;
+const kinds = [contact.is_customer && "Pelanggan", contact.is_supplier && "Supplier", contact.is_employee && "Karyawan", contact.is_other && "Lainnya"].filter(Boolean) as string[];
+---
+
+<App title={contact.name}>
+  <PageHeader title={contact.name} description={contact.company || undefined} back={{ href: "/kontak", label: "Kontak" }}>
+    <span slot="below" class="flex flex-wrap gap-1 pt-1">{kinds.map((kind) => <Badge>{kind}</Badge>)}{contact.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}{contact.channel ? <Badge tone="info">Kontak kanal penjualan</Badge> : null}</span>
+    <Fragment slot="actions">
+      {canWrite(me.role) && !contact.channel ? <a href={`/kontak/${contact.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a> : null}
+      {
+        canAdmin(me.role) && !contact.channel ? (
+          <ConfirmButton
+            client:idle
+            op="contact.delete"
+            args={{ id: contact.id }}
+            label="Hapus"
+            title={`Hapus kontak ${contact.name}?`}
+            description="Kontak yang sudah memiliki transaksi tidak dapat dihapus; nonaktifkan saja lewat Ubah."
+            confirmLabel="Ya, hapus"
+            success="Kontak dihapus."
+            href="/kontak"
+          />
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-2">
+    <StatCard label="Piutang (belum dibayar ke kita)" value={formatRupiah(contact.receivable)} />
+    <StatCard label="Hutang (belum kita bayar)" value={formatRupiah(contact.payable)} />
+  </div>
+
+  <div class="space-y-6">
+    <Section>
+      <DetailList
+        items={[
+          { label: "Email", value: contact.email },
+          { label: "Telepon", value: contact.phone },
+          { label: "NPWP", value: contact.npwp },
+          { label: "Alamat", value: contact.address },
+          { label: "Catatan", value: contact.notes },
+        ]}
+      />
+    </Section>
+    <Section title="Transaksi" flush>
+      {docs.rows.length > 0 ? <DocumentTable rows={docs.rows} showType /> : <EmptyState title="Belum ada transaksi dengan kontak ini" />}
+      <Pagination slot="footer" total={docs.total} pageSize={PAGE_SIZE} noun="transaksi" />
+    </Section>
+  </div>
+</App>

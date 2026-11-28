@@ -1,0 +1,69 @@
+---
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import ReconcileForm from "@/islands/ReconcileForm";
+import { UUID_RE, batch } from "@/lib/api";
+import { formatAmount, formatDate, todayISO } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import type { Account } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+type Past = { id: string; statement_date: string; statement_balance: number; note: string; lines: number };
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const me = Astro.locals.me;
+if (!canWrite(me.role)) return Astro.redirect(`/kas-bank/${id}`);
+const { account, past } = await batch<{ account: Account | null; past: Past[] }>(Astro.locals, {
+  account: { op: "accounts.get", args: { id } },
+  past: { op: "recon.list", args: { account_id: id } },
+});
+if (!account || (account.category !== "cash_bank" && account.category !== "credit_card")) return Astro.rewrite("/404");
+---
+
+<App title={`Rekonsiliasi ${account.name}`}>
+  <PageHeader
+    title={`Rekonsiliasi ${account.name}`}
+    description="Cocokkan catatan buku dengan rekening koran dari bank. Transaksi yang sudah direkonsiliasi terkunci dari perubahan."
+    back={{ href: `/kas-bank/${account.id}`, label: account.name }}
+  />
+  <ReconcileForm client:load accountId={account.id} accountName={account.name} today={todayISO()} />
+
+  {
+    past.length > 0 ? (
+      <Section title="Rekonsiliasi sebelumnya" class="mt-6" flush>
+        <table class="tbl">
+          <thead><tr><th>Per tanggal</th><th class="right">Saldo rekening koran</th><th class="right">Transaksi</th><th>Catatan</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {past.map((item, index) => (
+              <tr>
+                <td>{formatDate(item.statement_date)}</td>
+                <td class="right"><Money value={item.statement_balance} parens /></td>
+                <td class="right num">{formatAmount(item.lines)}</td>
+                <td class="text-muted-foreground">{item.note || "–"}</td>
+                <td class="right">
+                  {index === 0 && canAdmin(me.role) ? (
+                    <ConfirmButton
+                      client:visible
+                      op="recon.delete"
+                      args={{ id: item.id }}
+                      label="Batalkan"
+                      title={`Batalkan rekonsiliasi per ${formatDate(item.statement_date)}?`}
+                      description="Transaksinya kembali berstatus belum direkonsiliasi dan dapat diubah lagi. Hanya rekonsiliasi terakhir yang dapat dibatalkan."
+                      confirmLabel="Ya, batalkan"
+                      success="Rekonsiliasi dibatalkan."
+                      variant="ghost"
+                      size="sm"
+                    />
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+</App>

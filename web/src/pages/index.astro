@@ -1,0 +1,227 @@
+---
+import { AlertTriangleIcon, ArrowDownRightIcon, ArrowUpRightIcon, LandmarkIcon, PackageIcon, ScaleIcon, WalletIcon } from "lucide-react";
+
+import BarChart from "@/components/BarChart.astro";
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
+import { batch } from "@/lib/api";
+import { describeRange, formatAmount, formatDate, formatDateTime, formatMonthShort, formatPercent, formatRupiah } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Dashboard = {
+  pl: {
+    revenue: number; cogs: number; expense: number; other_net: number;
+    prev_revenue: number; prev_cogs: number; prev_expense: number; prev_other_net: number;
+  };
+  cash_accounts: { account_id: string; code: string; name: string; balance: number }[];
+  cash_total: number;
+  receivable_total: number;
+  payable_total: number;
+  inventory_total: number;
+  receivables: { account_id: string; code: string; name: string; balance: number }[];
+  overdue_invoices: { count: number; amount: number };
+  open_invoices: { count: number; amount: number };
+  overdue_bills: { count: number; amount: number };
+  open_bills: { count: number; amount: number };
+  monthly: { month: string; revenue: number; cogs: number; expense: number; other_income: number; other_expense: number; net: number }[];
+  channels: { channel: string; name: string; orders: number; gross: number; cogs: number; fees: number; open_receivable: number }[];
+  top_expenses: { account_id: string; code: string; name: string; amount: number }[];
+  uncosted_orders: number;
+  sync: { last_run?: string; caught_up?: boolean } | null;
+  books_start_date: string;
+};
+
+const me = Astro.locals.me;
+const range = rangeOf(Astro.url);
+const { dash } = await batch<{ dash: Dashboard }>(Astro.locals, {
+  dash: { op: "dashboard", args: { from: range.from, to: range.to } },
+});
+
+const pl = dash.pl;
+const gross = pl.revenue - pl.cogs;
+const net = gross - pl.expense + pl.other_net;
+const prevNet = pl.prev_revenue - pl.prev_cogs - pl.prev_expense + pl.prev_other_net;
+const change = (now: number, before: number) => (before === 0 ? null : ((now - before) / Math.abs(before)) * 100);
+const revenueChange = change(pl.revenue, pl.prev_revenue);
+const netChange = change(net, prevNet);
+const channelMax = Math.max(1, ...dash.channels.map((c) => c.gross));
+const expenseMax = Math.max(1, ...dash.top_expenses.map((e) => e.amount));
+const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice(0, 7) + "-01" || m.revenue !== 0 || m.expense !== 0);
+---
+
+<App title="Dasbor">
+  <PageHeader title="Dasbor" description={`Ringkasan keuangan ${me.companyName} · ${describeRange(range)}`}>
+    <Filters slot="actions" range={range} />
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <StatCard label="Kas & bank" value={formatRupiah(dash.cash_total)} hint={`${dash.cash_accounts.length} rekening`} href="/kas-bank">
+      <WalletIcon slot="icon" aria-hidden="true" />
+    </StatCard>
+    <StatCard
+      label="Piutang"
+      value={formatRupiah(dash.receivable_total)}
+      hint="Termasuk dana yang masih ditahan marketplace"
+      href="/laporan/umur-piutang"
+    >
+      <ArrowDownRightIcon slot="icon" aria-hidden="true" />
+    </StatCard>
+    <StatCard
+      label="Hutang"
+      value={formatRupiah(dash.payable_total)}
+      hint={dash.overdue_bills.count > 0 ? `${dash.overdue_bills.count} tagihan lewat jatuh tempo` : "Tidak ada yang lewat jatuh tempo"}
+      tone={dash.overdue_bills.count > 0 ? "warning" : "default"}
+      href="/laporan/umur-hutang"
+    >
+      <ArrowUpRightIcon slot="icon" aria-hidden="true" />
+    </StatCard>
+    <StatCard
+      label="Laba bersih periode ini"
+      value={formatRupiah(net, { parens: true })}
+      hint={netChange === null ? "Belum ada pembanding periode sebelumnya" : `${netChange >= 0 ? "Naik" : "Turun"} ${formatPercent(Math.abs(netChange))} dari periode sebelumnya`}
+      tone={net < 0 ? "negative" : "positive"}
+      href="/laporan/laba-rugi"
+    >
+      <ScaleIcon slot="icon" aria-hidden="true" />
+    </StatCard>
+  </div>
+
+  {
+    dash.uncosted_orders > 0 || dash.overdue_invoices.count > 0 ? (
+      <div class="mb-6 space-y-2">
+        {dash.uncosted_orders > 0 ? (
+          <a href="/produk" class="card flex items-start gap-3 p-3 transition-shadow hover:ring-foreground/25">
+            <PackageIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+            <span>
+              <span class="font-medium">{formatAmount(dash.uncosted_orders)} penjualan belum punya harga pokok.</span>{" "}
+              <span class="text-muted-foreground">Isi HPP per produk agar laba kotor dan nilai persediaan terhitung, lalu hitung ulang HPP dari halaman Produk.</span>
+            </span>
+          </a>
+        ) : null}
+        {dash.overdue_invoices.count > 0 ? (
+          <a href="/penjualan?status=overdue" class="card flex items-start gap-3 p-3 transition-shadow hover:ring-foreground/25">
+            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-negative" aria-hidden="true" />
+            <span>
+              <span class="font-medium">{dash.overdue_invoices.count} faktur penjualan lewat jatuh tempo</span>{" "}
+              <span class="text-muted-foreground">senilai {formatRupiah(dash.overdue_invoices.amount)}.</span>
+            </span>
+          </a>
+        ) : null}
+      </div>
+    ) : null
+  }
+
+  <div class="grid gap-6 xl:grid-cols-3">
+    <Section title="Laba rugi" description={describeRange(range)} class="xl:col-span-1">
+      <a slot="actions" href="/laporan/laba-rugi" class="link text-xs">Lihat laporan</a>
+      <dl class="space-y-2.5">
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Pendapatan</dt><dd><Money value={pl.revenue} prefix /></dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Harga pokok penjualan</dt><dd><Money value={pl.cogs} prefix parens /></dd></div>
+        <div class="flex justify-between gap-4 border-t pt-2.5 font-medium"><dt>Laba kotor</dt><dd><Money value={gross} prefix parens /></dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Beban operasional</dt><dd><Money value={pl.expense} prefix parens /></dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Pendapatan/beban lainnya</dt><dd><Money value={pl.other_net} prefix parens /></dd></div>
+        <div class="flex justify-between gap-4 border-t pt-2.5 text-base font-semibold"><dt>Laba bersih</dt><dd><Money value={net} prefix parens tone={net < 0 ? "negative" : "positive"} /></dd></div>
+      </dl>
+      {
+        revenueChange !== null ? (
+          <p class="mt-3 text-xs text-muted-foreground">
+            Pendapatan {revenueChange >= 0 ? "naik" : "turun"} {formatPercent(Math.abs(revenueChange))} dibanding periode sebelumnya ({formatRupiah(pl.prev_revenue)}).
+          </p>
+        ) : null
+      }
+    </Section>
+
+    <Section title="Tren 12 bulan" description="Pendapatan, total beban (HPP + operasional), dan laba bersih per bulan" class="xl:col-span-2">
+      {
+        months.length > 0 ? (
+          <BarChart
+            title="Pendapatan, beban, dan laba bersih per bulan"
+            labels={months.map((m) => formatMonthShort(m.month))}
+            series={[
+              { name: "Pendapatan", color: "var(--chart-1)", values: months.map((m) => m.revenue + m.other_income) },
+              { name: "Beban", color: "var(--chart-3)", values: months.map((m) => m.cogs + m.expense + m.other_expense) },
+              { name: "Laba bersih", color: "var(--chart-2)", values: months.map((m) => m.net) },
+            ]}
+          />
+        ) : (
+          <p class="text-muted-foreground">Belum ada transaksi.</p>
+        )
+      }
+    </Section>
+
+    <Section title="Penjualan per kanal" description={describeRange(range)} class="xl:col-span-2" flush>
+      <a slot="actions" href="/laporan/penjualan-kanal" class="link text-xs">Lihat laporan</a>
+      {
+        dash.channels.length > 0 ? (
+          <table class="tbl">
+            <thead>
+              <tr><th>Kanal</th><th class="right">Pesanan</th><th class="right">Penjualan</th><th class="w-1/4" aria-hidden="true"></th><th class="right">Belum dicairkan</th></tr>
+            </thead>
+            <tbody>
+              {dash.channels.map((c) => (
+                <tr>
+                  <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(c.channel)}`} class="hover:underline">{c.name}</a></td>
+                  <td class="right num">{formatAmount(c.orders)}</td>
+                  <td class="right"><Money value={c.gross} /></td>
+                  <td aria-hidden="true"><div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-chart-1" style={`width:${Math.max(2, (c.gross / channelMax) * 100)}%`} /></div></td>
+                  <td class="right"><Money value={c.open_receivable} dash tone={c.open_receivable > 0 ? "default" : "muted"} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p class="p-4 text-muted-foreground">Belum ada penjualan kanal pada periode ini.</p>
+        )
+      }
+    </Section>
+
+    <div class="space-y-6">
+      <Section title="Kas & bank" flush>
+        <a slot="actions" href="/kas-bank" class="link text-xs">Kelola</a>
+        <table class="tbl">
+          <tbody>
+            {dash.cash_accounts.map((a) => (
+              <tr>
+                <td><a href={`/kas-bank/${a.account_id}`} class="flex items-center gap-2 hover:underline"><LandmarkIcon className="size-4 text-muted-foreground" aria-hidden="true" />{a.name}</a></td>
+                <td class="right"><Money value={a.balance} parens tone={a.balance < 0 ? "negative" : "default"} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section title="Beban terbesar" description={describeRange(range)}>
+        {
+          dash.top_expenses.length > 0 ? (
+            <ul class="space-y-3">
+              {dash.top_expenses.map((e) => (
+                <li>
+                  <div class="flex justify-between gap-3">
+                    <a href={`/akun/${e.account_id}`} class="truncate hover:underline">{e.name}</a>
+                    <Money value={e.amount} />
+                  </div>
+                  <div class="mt-1 h-1.5 rounded-full bg-muted" aria-hidden="true"><div class="h-1.5 rounded-full bg-chart-3" style={`width:${Math.max(2, (e.amount / expenseMax) * 100)}%`} /></div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p class="text-muted-foreground">
+              Belum ada beban tercatat pada periode ini.
+              {canWrite(me.role) ? <a href="/biaya/baru" class="link"> Catat biaya</a> : null}
+            </p>
+          )
+        }
+      </Section>
+    </div>
+  </div>
+
+  <p class="mt-6 text-xs text-muted-foreground" data-print="hide">
+    Pembukuan dimulai {formatDate(dash.books_start_date)}.
+    {dash.sync?.last_run ? ` Penjualan omnichannel terakhir disinkronkan ${formatDateTime(dash.sync.last_run)}.` : " Penjualan omnichannel belum pernah disinkronkan."}
+  </p>
+</App>

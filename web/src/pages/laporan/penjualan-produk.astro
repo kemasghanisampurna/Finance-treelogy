@@ -1,0 +1,50 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatPercent, formatQty } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = { sku: string; name: string; kind: string; qty: number; revenue: number; cost: number; margin: number };
+const range = rangeOf(Astro.url);
+const rows = (await query<Row[] | null>(Astro.locals, "reports.sales_by_product", { from: range.from, to: range.to })) ?? [];
+const sum = (key: "qty" | "revenue" | "cost" | "margin") => rows.reduce((s, r) => s + r[key], 0);
+---
+
+<App title="Penjualan per produk">
+  <Report
+    title="Penjualan per Produk"
+    period={describeRange(range)}
+    description="Dari pesanan kanal dan faktur penjualan. HPP dihitung dengan harga pokok produk saat ini; bundel memakai jumlah HPP komponennya."
+    csv={{ columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Nama" }, { key: "qty", label: "Terjual" }, { key: "revenue", label: "Pendapatan" }, { key: "cost", label: "HPP" }, { key: "margin", label: "Laba kotor" }], rows }}
+  >
+    <Filters slot="controls" range={range} />
+    {
+      rows.length > 0 ? (
+        <table class="tbl tbl-tight">
+          <thead><tr><th>SKU</th><th>Nama</th><th class="right">Terjual</th><th class="right">Pendapatan</th><th class="right">HPP</th><th class="right">Laba kotor</th><th class="right">Margin</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td class="font-mono text-xs">{r.sku}</td>
+                <td class="max-w-md truncate">{r.name}</td>
+                <td class="right num">{formatQty(r.qty)}</td>
+                <td class="right"><Money value={r.revenue} dash /></td>
+                <td class="right"><Money value={r.cost} dash /></td>
+                <td class="right"><Money value={r.margin} parens /></td>
+                <td class="right num">{r.revenue === 0 ? "–" : formatPercent((r.margin / r.revenue) * 100)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td colspan="2">Total</td><td class="right num">{formatQty(sum("qty"))}</td><td class="right"><Money value={sum("revenue")} /></td><td class="right"><Money value={sum("cost")} /></td><td class="right"><Money value={sum("margin")} parens /></td><td class="right num">{sum("revenue") === 0 ? "–" : formatPercent((sum("margin") / sum("revenue")) * 100)}</td></tr>
+          </tfoot>
+        </table>
+      ) : (
+        <p class="p-8 text-center text-muted-foreground">Tidak ada penjualan pada periode ini.</p>
+      )
+    }
+  </Report>
+</App>

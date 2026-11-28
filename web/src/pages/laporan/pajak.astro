@@ -1,0 +1,39 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatQty } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = { tax_id: string; name: string; rate: number; sales_base: number; sales_tax: number; purchase_base: number; purchase_tax: number };
+const range = rangeOf(Astro.url, "bulan-lalu");
+const rows = await query<Row[]>(Astro.locals, "reports.tax_summary", { from: range.from, to: range.to });
+const sum = (key: "sales_base" | "sales_tax" | "purchase_base" | "purchase_tax") => rows.reduce((s, r) => s + r[key], 0);
+const due = sum("sales_tax") - sum("purchase_tax");
+---
+
+<App title="Ringkasan PPN">
+  <Report
+    title="Ringkasan PPN"
+    period={describeRange(range)}
+    description="Rekap dari transaksi yang diberi pajak, sebagai bahan pelaporan. Bukan pengganti e-Faktur atau SPT."
+    narrow
+    csv={{ columns: [{ key: "name", label: "Pajak" }, { key: "rate", label: "Tarif %" }, { key: "sales_base", label: "DPP penjualan" }, { key: "sales_tax", label: "PPN keluaran" }, { key: "purchase_base", label: "DPP pembelian" }, { key: "purchase_tax", label: "PPN masukan" }], rows }}
+  >
+    <Filters slot="controls" range={range} />
+    <table class="tbl tbl-tight">
+      <thead><tr><th>Pajak</th><th class="right">Tarif</th><th class="right">DPP penjualan</th><th class="right">PPN keluaran</th><th class="right">DPP pembelian</th><th class="right">PPN masukan</th></tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr><td>{r.name}</td><td class="right num">{formatQty(r.rate)}%</td><td class="right"><Money value={r.sales_base} dash /></td><td class="right"><Money value={r.sales_tax} dash /></td><td class="right"><Money value={r.purchase_base} dash /></td><td class="right"><Money value={r.purchase_tax} dash /></td></tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="2">Total</td><td class="right"><Money value={sum("sales_base")} /></td><td class="right"><Money value={sum("sales_tax")} /></td><td class="right"><Money value={sum("purchase_base")} /></td><td class="right"><Money value={sum("purchase_tax")} /></td></tr>
+        <tr class="text-base"><td colspan="5">{due >= 0 ? "PPN kurang bayar (keluaran − masukan)" : "PPN lebih bayar (masukan − keluaran)"}</td><td class="right"><Money value={Math.abs(due)} prefix /></td></tr>
+      </tfoot>
+    </table>
+  </Report>
+</App>

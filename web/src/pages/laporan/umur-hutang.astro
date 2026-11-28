@@ -1,0 +1,87 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { UUID_RE, batch } from "@/lib/api";
+import { docHref } from "@/lib/constants";
+import { formatAmount, formatDate, todayISO } from "@/lib/format";
+import type { DocType } from "@/lib/types";
+import { asOf, hrefWith, param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Summary = { contact_id: string | null; contact_name: string; items: number; not_due: number; d1_30: number; d31_60: number; d61_90: number; d90_plus: number; total: number };
+type Detail = { source: "document" | "channel"; ref_id: string; ref_no: string; label: string; date: string; due_date: string; total: number; balance: number; days_overdue: number };
+
+const kind = "payable";
+const date = asOf(Astro.url, todayISO());
+const open = param(Astro.url, "kontak");
+const showDetail = UUID_RE.test(open);
+const data = await batch<{ summary: Summary[]; detail?: Detail[] }>(Astro.locals, {
+  summary: { op: "reports.aging_summary", args: { kind, as_of: date } },
+  ...(showDetail ? { detail: { op: "reports.aging_detail", args: { kind, as_of: date, contact_id: open } } } : {}),
+});
+const rows = data.summary;
+const sum = (key: keyof Summary) => rows.reduce((s, r) => s + Number(r[key]), 0);
+const buckets = ["not_due", "d1_30", "d31_60", "d61_90", "d90_plus"] as const;
+// Document type is not in the detail rows; the label says which page owns it.
+const TYPE: Record<string, DocType> = { "Faktur Penjualan": "sales_invoice", "Faktur Pembelian": "purchase_invoice", Biaya: "expense" };
+---
+
+<App title="Umur Hutang">
+  <Report
+    title="Umur Hutang"
+    period={`Per ${formatDate(date)}`}
+    description="Tagihan supplier dan biaya yang belum dibayar per kontak, menurut lamanya lewat jatuh tempo."
+    csv={{ columns: [{ key: "contact_name", label: "Kontak" }, { key: "items", label: "Jumlah tagihan" }, { key: "not_due", label: "Belum jatuh tempo" }, { key: "d1_30", label: "1-30 hari" }, { key: "d31_60", label: "31-60 hari" }, { key: "d61_90", label: "61-90 hari" }, { key: "d90_plus", label: "> 90 hari" }, { key: "total", label: "Total" }], rows }}
+  >
+    <Filters slot="controls" keep={["kontak"]}><label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
+    {
+      rows.length > 0 ? (
+        <table class="tbl tbl-tight">
+          <thead><tr><th>Kontak</th><th class="right">Tagihan</th><th class="right">Belum jatuh tempo</th><th class="right">1–30 hari</th><th class="right">31–60 hari</th><th class="right">61–90 hari</th><th class="right">&gt; 90 hari</th><th class="right">Total</th></tr></thead>
+          <tbody>
+            {rows.map((row) => (
+              <>
+                <tr class={row.contact_id === open ? "bg-muted/40 font-medium" : undefined}>
+                  <td>{row.contact_id ? <a href={hrefWith(Astro.url, { kontak: row.contact_id === open ? null : row.contact_id })} class="rowlink">{row.contact_name}</a> : row.contact_name}</td>
+                  <td class="right num">{formatAmount(row.items)}</td>
+                  {buckets.map((key) => <td class="right"><Money value={row[key]} dash tone={key === "d90_plus" && row[key] > 0 ? "negative" : "default"} /></td>)}
+                  <td class="right font-medium"><Money value={row.total} /></td>
+                </tr>
+                {row.contact_id === open && data.detail ? (
+                  <tr>
+                    <td colspan="8" class="bg-muted/20 p-0!">
+                      <table class="tbl tbl-tight">
+                        <thead><tr><th>Nomor</th><th>Jenis</th><th>Tanggal</th><th>Jatuh tempo</th><th class="right">Lewat (hari)</th><th class="right">Nilai</th><th class="right">Sisa</th></tr></thead>
+                        <tbody>
+                          {data.detail.map((item) => (
+                            <tr>
+                              <td class="font-mono text-xs">{item.source === "document" && TYPE[item.label] ? <a href={docHref(TYPE[item.label], item.ref_id)} class="rowlink">{item.ref_no}</a> : item.ref_no}</td>
+                              <td>{item.label}</td>
+                              <td>{formatDate(item.date)}</td>
+                              <td>{formatDate(item.due_date)}</td>
+                              <td class="right num">{item.days_overdue > 0 ? formatAmount(item.days_overdue) : "–"}</td>
+                              <td class="right"><Money value={item.total} /></td>
+                              <td class="right"><Money value={item.balance} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {data.detail.length >= 1000 ? <p class="p-3 text-xs text-muted-foreground">Menampilkan 1.000 tagihan tertua.</p> : null}
+                    </td>
+                  </tr>
+                ) : null}
+              </>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td>Total</td><td class="right num">{formatAmount(sum("items"))}</td>{buckets.map((key) => <td class="right"><Money value={sum(key)} /></td>)}<td class="right"><Money value={sum("total")} /></td></tr>
+          </tfoot>
+        </table>
+      ) : (
+        <p class="p-8 text-center text-muted-foreground">Tidak ada saldo terbuka per tanggal ini.</p>
+      )
+    }
+    <p slot="footer" class="border-t px-4 py-3 text-xs text-muted-foreground" data-print="hide">Klik nama kontak untuk melihat rincian tagihannya.</p>
+  </Report>
+</App>

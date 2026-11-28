@@ -1,0 +1,56 @@
+---
+import { JOURNAL_SOURCE } from "@/lib/constants";
+import { formatDate } from "@/lib/format";
+import type { JournalEntry } from "@/lib/types";
+
+import Badge from "./Badge.astro";
+import Money from "./Money.astro";
+
+interface Props {
+  entry: JournalEntry | null;
+  /** Hide the heading line (number, date, source) when the page already shows it. */
+  bare?: boolean;
+}
+const { entry, bare = false } = Astro.props;
+---
+
+{
+  entry ? (
+    <div>
+      {bare ? null : (
+        <p class="flex flex-wrap items-center gap-2 px-4 pt-3 text-muted-foreground">
+          <a href={`/jurnal/${entry.id}`} class="link font-mono text-xs">{entry.entry_no}</a>
+          <span>{formatDate(entry.date)}</span>
+          <span>· {JOURNAL_SOURCE[entry.source] ?? entry.source}</span>
+          {entry.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : null}
+        </p>
+      )}
+      <div class="overflow-x-auto">
+        <table class="tbl tbl-tight">
+          <thead>
+            <tr><th>Akun</th><th>Keterangan</th><th class="right">Debit</th><th class="right">Kredit</th></tr>
+          </thead>
+          <tbody>
+            {entry.lines.map((line) => (
+              <tr>
+                <td class="whitespace-nowrap">
+                  <a href={`/akun/${line.account_id}`} class="hover:underline">
+                    <span class="font-mono text-xs text-muted-foreground">{line.code}</span> {line.name}
+                  </a>
+                </td>
+                <td class="text-muted-foreground">{line.description}{line.contact_name ? ` · ${line.contact_name}` : ""}</td>
+                <td class="right"><Money value={line.debit} dash /></td>
+                <td class="right"><Money value={line.credit} dash /></td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td colspan="2">Total</td><td class="right"><Money value={entry.total} /></td><td class="right"><Money value={entry.total} /></td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  ) : (
+    <p class="p-4 text-muted-foreground">Transaksi ini tidak memiliki jurnal.</p>
+  )
+}

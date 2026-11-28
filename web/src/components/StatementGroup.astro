@@ -1,0 +1,31 @@
+---
+/** One block of a statement: a heading, its account lines, and a subtotal row. */
+import type { ReportGroup } from "@/lib/reports";
+
+import Money from "./Money.astro";
+
+interface Props {
+  group: ReportGroup;
+  totalLabel?: string;
+  /** Link each account to its ledger for this period. */
+  query?: string;
+}
+const { group, totalLabel, query = "" } = Astro.props;
+---
+
+<tbody>
+  <tr><td colspan="2" class="bg-muted/40 text-xs font-medium tracking-wide text-muted-foreground uppercase">{group.name}</td></tr>
+  {
+    group.lines.length > 0 ? (
+      group.lines.map((line) => (
+        <tr>
+          <td class="pl-6!"><a href={`/akun/${line.id}${query}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{line.code}</span> {line.name}</a></td>
+          <td class="right"><Money value={line.amount} parens /></td>
+        </tr>
+      ))
+    ) : (
+      <tr><td class="pl-6! text-muted-foreground" colspan="2">Tidak ada transaksi</td></tr>
+    )
+  }
+  <tr class="font-medium"><td>{totalLabel ?? `Total ${group.name}`}</td><td class="right"><Money value={group.total} parens /></td></tr>
+</tbody>

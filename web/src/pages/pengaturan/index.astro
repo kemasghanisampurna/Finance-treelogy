@@ -1,0 +1,293 @@
+---
+import Badge from "@/components/Badge.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Filters from "@/components/Filters.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Pagination from "@/components/Pagination.astro";
+import Section from "@/components/Section.astro";
+import Tabs from "@/components/Tabs.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import RecordForm, { type Field } from "@/islands/RecordForm";
+import { batch } from "@/lib/api";
+import { PAGE_SIZE, ROLE_LABEL } from "@/lib/constants";
+import { ROLE_OPTIONS, TAX_FIELDS } from "@/lib/fields";
+import { addDays, endOfMonth, addMonths, formatDate, formatDateTime, formatQty, startOfMonth, todayISO } from "@/lib/format";
+import { canAdmin, isOwner } from "@/lib/permissions";
+import type { AccountOption, Channel, Member, Settings, Tax } from "@/lib/types";
+import { pageOf, param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Link = { key: string; label: string; hint: string; account_id: string; account_code: string; account_name: string };
+type Audit = { total: number; rows: { id: number; at: string; actor_name: string; action: string; entity: string; summary: string }[] };
+
+const me = Astro.locals.me;
+const admin = canAdmin(me.role);
+const url = Astro.url;
+const tab = param(url, "tab") || "perusahaan";
+
+const data = await batch<{ settings: Settings; accounts: AccountOption[]; taxes: Tax[]; links?: Link[]; channels?: Channel[]; members?: Member[]; audit?: Audit }>(Astro.locals, {
+  settings: { op: "settings.get" },
+  accounts: { op: "accounts.options" },
+  taxes: { op: "taxes.list" },
+  ...(tab === "pemetaan" ? { links: { op: "links.list" } } : {}),
+  ...(tab === "kanal" ? { channels: { op: "channels.list" } } : {}),
+  ...(tab === "pengguna" ? { members: { op: "members.list" } } : {}),
+  ...(tab === "aktivitas" ? { audit: { op: "audit.list", args: { q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE } } } : {}),
+});
+const { settings, accounts, taxes } = data;
+const account = (id: string | null) => {
+  const found = accounts.find((a) => a.id === id);
+  return found ? `${found.code} ${found.name}` : "–";
+};
+const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+const companyFields: Field[] = [
+  { name: "company_name", label: "Nama perusahaan", required: true },
+  { name: "legal_name", label: "Nama badan hukum" },
+  { name: "npwp", label: "NPWP" },
+  { name: "phone", label: "Telepon" },
+  { name: "email", label: "Email", type: "email" },
+  { name: "address", label: "Alamat", type: "textarea", maxLength: 500 },
+  { name: "books_start_date", label: "Pembukuan dimulai", type: "date", required: true, hint: "Pesanan omnichannel sebelum tanggal ini tidak dibukukan. Mengubahnya membuat semua pesanan diperiksa ulang pada sinkronisasi berikutnya." },
+  { name: "fiscal_year_start_month", label: "Awal tahun buku", type: "select", required: true, options: MONTHS.map((label, i) => ({ value: String(i + 1), label })) },
+  { name: "channel_auto_post", label: "Bukukan penjualan omnichannel secara otomatis", type: "switch", wide: true },
+  { name: "is_pkp", label: "Perusahaan adalah PKP (penjualan kanal memisahkan PPN keluaran)", type: "switch", wide: true },
+  { name: "channel_tax_id", label: "Tarif PPN penjualan kanal", type: "select", showIf: { field: "is_pkp", equals: true }, options: taxes.filter((t) => t.is_active).map((t) => ({ value: t.id, label: t.name })), hint: "Harga jual di marketplace dan website dianggap sudah termasuk PPN." },
+];
+const lastMonthEnd = endOfMonth(addMonths(startOfMonth(todayISO()), -1));
+const channelFields: Field[] = [
+  { name: "name", label: "Nama kanal", required: true },
+  { name: "term_days", label: "Perkiraan hari sampai cair", type: "number", hint: "Dipakai untuk jatuh tempo di laporan umur piutang." },
+  { name: "receivable_account_id", label: "Akun piutang", type: "account", categories: ["accounts_receivable"], required: true, wide: true },
+  { name: "revenue_account_id", label: "Akun pendapatan", type: "account", categories: ["revenue", "other_income"], required: true, wide: true },
+  { name: "fee_account_id", label: "Akun potongan bawaan", type: "account", categories: ["expense", "cogs", "other_expense"], required: true, wide: true },
+  { name: "cogs_account_id", label: "Akun pengganti HPP", type: "account", categories: ["cogs", "expense"], wide: true, placeholder: "Pakai akun HPP produk", hint: "Isi hanya untuk kanal yang barangnya keluar tanpa penjualan (kirim ulang)." },
+  { name: "auto_post", label: "Bukukan pesanan kanal ini secara otomatis", type: "switch", wide: true },
+];
+---
+
+<App title="Pengaturan">
+  <PageHeader title="Pengaturan" description={admin ? undefined : "Hanya pemilik dan admin yang dapat mengubah pengaturan."} />
+  <div class="mb-6">
+    <Tabs
+      name="tab"
+      fallback="perusahaan"
+      reset={["q"]}
+      options={[
+        { value: "perusahaan", label: "Perusahaan" },
+        { value: "tutup-buku", label: "Tutup buku" },
+        { value: "pemetaan", label: "Pemetaan akun" },
+        { value: "pajak", label: "Pajak" },
+        { value: "kanal", label: "Kanal penjualan" },
+        { value: "pengguna", label: "Pengguna" },
+        { value: "aktivitas", label: "Log aktivitas" },
+      ]}
+    />
+  </div>
+
+  {
+    tab === "perusahaan" ? (
+      <Section title="Profil perusahaan dan pembukuan" class="max-w-3xl">
+        {admin ? (
+          <RecordForm client:load fields={companyFields} initial={{ ...settings, fiscal_year_start_month: String(settings.fiscal_year_start_month) }} op="settings.save" submitLabel="Simpan pengaturan" success="Pengaturan tersimpan." />
+        ) : (
+          <dl class="grid gap-4 sm:grid-cols-2">
+            <div><dt class="text-xs text-muted-foreground">Nama perusahaan</dt><dd class="font-medium">{settings.company_name}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Pembukuan dimulai</dt><dd class="font-medium">{formatDate(settings.books_start_date)}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Awal tahun buku</dt><dd class="font-medium">{MONTHS[settings.fiscal_year_start_month - 1]}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Status PKP</dt><dd class="font-medium">{settings.is_pkp ? "PKP" : "Non-PKP"}</dd></div>
+          </dl>
+        )}
+      </Section>
+    ) : null
+  }
+
+  {
+    tab === "tutup-buku" ? (
+      <Section title="Tutup buku" description="Transaksi pada atau sebelum tanggal tutup buku tidak dapat dibuat, diubah, atau dibatalkan." class="max-w-3xl">
+        <p class="mb-4">
+          Status saat ini:{" "}
+          {settings.lock_date ? <Badge tone="info">Ditutup sampai {formatDate(settings.lock_date)}</Badge> : <Badge tone="muted">Belum ada periode yang ditutup</Badge>}
+        </p>
+        {admin ? (
+          <div class="space-y-4">
+            <RecordForm
+              client:load
+              fields={[{ name: "date", label: "Tutup buku sampai tanggal", type: "date", required: true, hint: "Biasanya akhir bulan setelah laporan bulan itu diperiksa. Pesanan omnichannel yang berubah setelah periodenya ditutup dikoreksi di periode berjalan, tidak mengubah periode yang sudah ditutup." }]}
+              initial={{ date: settings.lock_date && settings.lock_date > lastMonthEnd ? settings.lock_date : lastMonthEnd }}
+              op="lock.set"
+              submitLabel="Tutup buku"
+              success="Periode ditutup."
+            />
+            {settings.lock_date ? (
+              <div class="flex flex-wrap items-center gap-3 border-t pt-4">
+                <ConfirmButton client:idle op="lock.set" args={{ date: "" }} label="Buka kembali semua periode" title="Buka kembali semua periode?" description="Semua transaksi kembali dapat diubah. Lakukan hanya bila ada koreksi yang memang harus masuk ke periode lama, lalu tutup kembali." confirmLabel="Buka kembali" success="Semua periode dibuka kembali." variant="outline" />
+                <p class="text-xs text-muted-foreground">Untuk membuka sebagian saja, tutup buku dengan tanggal yang lebih awal (mis. {formatDate(addDays(settings.lock_date, -30))}).</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Section>
+    ) : null
+  }
+
+  {
+    tab === "pemetaan" && data.links ? (
+      <Section title="Pemetaan akun" description="Akun yang dipakai posting otomatis. Ubah hanya bila bagan akun Anda memakai akun lain untuk peran tersebut." flush>
+        <table class="tbl">
+          <thead><tr><th>Peran</th><th>Akun</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {data.links.map((link) => (
+              <tr>
+                <td><p class="font-medium">{link.label}</p><p class="text-xs text-muted-foreground">{link.hint}</p></td>
+                <td><a href={`/akun/${link.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{link.account_code}</span> {link.account_name}</a></td>
+                <td class="right">{admin ? <RecordForm client:visible fields={[{ name: "account_id", label: "Akun", type: "account", required: true, wide: true }]} initial={{ account_id: link.account_id }} fixed={{ key: link.key }} accounts={accounts} op="link.set" submitLabel="Simpan" success="Pemetaan diperbarui." dialog={{ trigger: "Ganti", title: link.label, description: link.hint, triggerClass: "btn btn-ghost btn-sm" }} /> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+
+  {
+    tab === "pajak" ? (
+      <Section title="Pajak" description="Tarif yang dapat dipilih pada baris faktur dan biaya." flush>
+        {admin ? <RecordForm slot="actions" client:idle fields={TAX_FIELDS} initial={{ is_active: true, rate: 11 }} accounts={accounts} op="tax.save" submitLabel="Simpan pajak" success="Pajak ditambahkan." dialog={{ trigger: "+ Tambah pajak", title: "Tambah pajak", triggerClass: "btn btn-primary btn-sm" }} /> : null}
+        <table class="tbl">
+          <thead><tr><th>Nama</th><th class="right">Tarif</th><th>Akun penjualan</th><th>Akun pembelian</th><th>Status</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {taxes.map((tax) => (
+              <tr>
+                <td class="font-medium">{tax.name}</td>
+                <td class="right num">{formatQty(tax.rate)}%</td>
+                <td>{tax.sales_account}</td>
+                <td>{tax.purchase_account}</td>
+                <td>{tax.is_active ? <Badge tone="positive">Aktif</Badge> : <Badge tone="muted">Nonaktif</Badge>}</td>
+                <td class="right">{admin ? <RecordForm client:visible fields={TAX_FIELDS} initial={{ name: tax.name, rate: tax.rate, sales_account_id: tax.sales_account_id, purchase_account_id: tax.purchase_account_id, is_active: tax.is_active }} fixed={{ id: tax.id }} accounts={accounts} op="tax.save" submitLabel="Simpan perubahan" success="Pajak diperbarui." dialog={{ trigger: "Ubah", title: `Ubah ${tax.name}`, triggerClass: "btn btn-ghost btn-sm" }} /> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+
+  {
+    tab === "kanal" && data.channels ? (
+      <Section title="Kanal penjualan" description="Cara pesanan dari tiap kanal omnichannel dibukukan. Mengubah akun berlaku untuk pesanan di periode yang belum ditutup pada sinkronisasi berikutnya." flush>
+        <table class="tbl">
+          <thead><tr><th>Kanal</th><th>Akun piutang</th><th>Akun pendapatan</th><th>Potongan bawaan</th><th class="right">Hari cair</th><th>Otomatis</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {data.channels.map((channel) => (
+              <tr>
+                <td><p class="font-medium">{channel.name}</p><p class="font-mono text-xs text-muted-foreground">{channel.channel}</p></td>
+                <td>{account(channel.receivable_account_id)}</td>
+                <td>{channel.earns_revenue ? account(channel.revenue_account_id) : <span class="text-muted-foreground">Tanpa pendapatan · HPP ke {account(channel.cogs_account_id)}</span>}</td>
+                <td>{account(channel.fee_account_id)}</td>
+                <td class="right num">{channel.term_days}</td>
+                <td>{channel.auto_post ? <Badge tone="positive">Ya</Badge> : <Badge tone="muted">Tidak</Badge>}</td>
+                <td class="right">{admin ? <RecordForm client:visible fields={channelFields} initial={{ name: channel.name, term_days: channel.term_days, receivable_account_id: channel.receivable_account_id, revenue_account_id: channel.revenue_account_id, fee_account_id: channel.fee_account_id, cogs_account_id: channel.cogs_account_id, auto_post: channel.auto_post }} fixed={{ channel: channel.channel }} accounts={accounts} op="channel.save" submitLabel="Simpan perubahan" success="Kanal diperbarui. Jalankan sinkronisasi agar perubahan diterapkan." dialog={{ trigger: "Ubah", title: `Kanal ${channel.name}`, triggerClass: "btn btn-ghost btn-sm" }} /> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+
+  {
+    tab === "pengguna" && data.members ? (
+      <Section title="Pengguna" description="Akun dibuat dengan kata sandi sementara; pengguna wajib menggantinya saat pertama masuk." flush>
+        {
+          admin ? (
+            <RecordForm
+              slot="actions"
+              client:idle
+              fields={[
+                { name: "full_name", label: "Nama lengkap", required: true },
+                { name: "email", label: "Email", type: "email", required: true },
+                { name: "role", label: "Peran", type: "select", required: true, wide: true, options: ROLE_OPTIONS.filter((o) => isOwner(me.role) || o.value === "accountant" || o.value === "viewer") },
+                { name: "password", label: "Kata sandi sementara", type: "text", required: true, wide: true, hint: "Minimal 10 karakter dengan huruf dan angka. Sampaikan ke pengguna lewat jalur yang aman.", autoComplete: "off" },
+              ]}
+              initial={{ role: "accountant" }}
+              op="user.create"
+              submitLabel="Buat pengguna"
+              success="Pengguna dibuat."
+              dialog={{ trigger: "+ Tambah pengguna", title: "Tambah pengguna", triggerClass: "btn btn-primary btn-sm" }}
+            />
+          ) : null
+        }
+        <table class="tbl">
+          <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Bergabung</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {data.members.map((member) => {
+              const manageable = admin && (isOwner(me.role) || (member.role !== "owner" && member.role !== "admin"));
+              return (
+                <tr class={member.is_active ? undefined : "text-muted-foreground"}>
+                  <td class="font-medium">{member.full_name || "–"}{member.user_id === me.userId ? <span class="ml-2 text-xs font-normal text-muted-foreground">(Anda)</span> : null}</td>
+                  <td>{member.email}</td>
+                  <td>{ROLE_LABEL[member.role]}</td>
+                  <td>{!member.is_active ? <Badge tone="muted">Nonaktif</Badge> : member.must_change_password ? <Badge tone="warning">Belum ganti sandi</Badge> : <Badge tone="positive">Aktif</Badge>}</td>
+                  <td class="whitespace-nowrap">{formatDate(member.created_at.slice(0, 10))}</td>
+                  <td class="right whitespace-nowrap">
+                    {manageable ? (
+                      <span class="inline-flex gap-1">
+                        <RecordForm
+                          client:visible
+                          fields={[
+                            { name: "full_name", label: "Nama lengkap", required: true, wide: true },
+                            { name: "role", label: "Peran", type: "select", required: true, wide: true, options: ROLE_OPTIONS.filter((o) => isOwner(me.role) || o.value === "accountant" || o.value === "viewer") },
+                            { name: "is_active", label: "Aktif (dapat masuk)", type: "switch" },
+                          ]}
+                          initial={{ full_name: member.full_name, role: member.role, is_active: member.is_active }}
+                          fixed={{ user_id: member.user_id }}
+                          op="user.update"
+                          submitLabel="Simpan perubahan"
+                          success="Pengguna diperbarui."
+                          dialog={{ trigger: "Ubah", title: member.email, triggerClass: "btn btn-ghost btn-sm" }}
+                        />
+                        {member.user_id !== me.userId ? (
+                          <RecordForm
+                            client:visible
+                            fields={[{ name: "password", label: "Kata sandi sementara baru", required: true, wide: true, hint: "Minimal 10 karakter dengan huruf dan angka. Pengguna wajib menggantinya saat masuk.", autoComplete: "off" }]}
+                            fixed={{ user_id: member.user_id }}
+                            op="user.reset_password"
+                            submitLabel="Atur ulang"
+                            success="Kata sandi diatur ulang."
+                            dialog={{ trigger: "Reset sandi", title: `Reset kata sandi ${member.email}`, triggerClass: "btn btn-ghost btn-sm" }}
+                          />
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+
+  {
+    tab === "aktivitas" && data.audit ? (
+      <Section title="Log aktivitas" description="Setiap perubahan data: siapa, kapan, dan apa." flush>
+        <Filters slot="actions" search="Cari ringkasan atau nama…" keep={["tab"]} />
+        {data.audit.rows.length > 0 ? (
+          <table class="tbl tbl-tight">
+            <thead><tr><th>Waktu</th><th>Pengguna</th><th>Aktivitas</th></tr></thead>
+            <tbody>
+              {data.audit.rows.map((row) => (
+                <tr><td class="whitespace-nowrap text-muted-foreground">{formatDateTime(row.at)}</td><td class="whitespace-nowrap">{row.actor_name}</td><td>{row.summary}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <EmptyState title="Belum ada aktivitas tercatat" />
+        )}
+        <Pagination slot="footer" total={data.audit.total} pageSize={PAGE_SIZE} noun="aktivitas" />
+      </Section>
+    ) : null
+  }
+</App>

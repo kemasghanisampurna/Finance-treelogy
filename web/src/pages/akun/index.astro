@@ -1,0 +1,74 @@
+---
+import Badge from "@/components/Badge.astro";
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import RecordForm from "@/islands/RecordForm";
+import { query } from "@/lib/api";
+import { ACCOUNT_CATEGORIES } from "@/lib/constants";
+import { ACCOUNT_FIELDS } from "@/lib/fields";
+import { formatDate, todayISO } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import type { AccountBalance, AccountCategoryKey } from "@/lib/types";
+import { asOf, param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const me = Astro.locals.me;
+const url = Astro.url;
+const date = asOf(url, todayISO());
+const search = param(url, "q").toLowerCase();
+const all = await query<AccountBalance[]>(Astro.locals, "balances", { to: date });
+const rows = all.filter((a) => !search || a.code.toLowerCase().includes(search) || a.name.toLowerCase().includes(search));
+const groups = ACCOUNT_CATEGORIES.map((category) => ({ category, items: rows.filter((a) => a.category === category.key) })).filter((g) => g.items.length > 0);
+// "+ Tambah rekening" on the cash page lands here with the category pre-selected.
+const preset = ACCOUNT_CATEGORIES.find((c) => c.key === param(url, "baru"))?.key as AccountCategoryKey | undefined;
+---
+
+<App title="Daftar Akun">
+  <PageHeader title="Daftar Akun" description={`Bagan akun dan saldonya per ${formatDate(date)}. Klik akun untuk melihat buku besarnya.`}>
+    <Fragment slot="actions">
+      {canAdmin(me.role) ? <a href="/akun/saldo-awal" class="btn btn-outline">Saldo awal</a> : null}
+      {
+        canWrite(me.role) ? (
+          <RecordForm
+            client:idle
+            fields={ACCOUNT_FIELDS}
+            initial={{ category: preset ?? "expense", is_active: true }}
+            op="account.save"
+            submitLabel="Simpan akun"
+            success="Akun ditambahkan."
+            href="/akun/{id}"
+            dialog={{ trigger: "+ Tambah akun", title: "Tambah akun", triggerClass: "btn btn-primary" }}
+          />
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  <Section flush>
+    <Filters slot="actions" search="Cari kode atau nama akun…">
+      <label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label>
+    </Filters>
+    <table class="tbl tbl-tight">
+      <thead><tr><th class="w-32">Kode</th><th>Nama akun</th><th class="right">Saldo</th></tr></thead>
+      {
+        groups.map(({ category, items }) => {
+          const sign = category.normal === "credit" ? -1 : 1;
+          return (
+            <tbody>
+              <tr><td colspan="2" class="bg-muted/40 text-xs font-medium tracking-wide text-muted-foreground uppercase">{category.name}</td><td class="right bg-muted/40 text-xs font-medium"><Money value={items.reduce((s, a) => s + a.closing, 0) * sign} parens /></td></tr>
+              {items.map((account) => (
+                <tr class={account.is_active ? undefined : "text-muted-foreground"}>
+                  <td class="font-mono text-xs">{account.code}</td>
+                  <td><a href={`/akun/${account.account_id}`} class="rowlink">{account.name}</a>{account.is_active ? null : <span class="ml-2"><Badge tone="muted">Nonaktif</Badge></span>}</td>
+                  <td class="right"><Money value={account.closing * sign} parens dash /></td>
+                </tr>
+              ))}
+            </tbody>
+          );
+        })
+      }
+    </table>
+  </Section>
+</App>

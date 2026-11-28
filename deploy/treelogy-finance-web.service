@@ -1,0 +1,33 @@
+[Unit]
+Description=Treelogy Finance web (Astro, server-rendered)
+After=network-online.target treelogy-finance-api.service
+Wants=network-online.target treelogy-finance-api.service
+
+[Service]
+Type=simple
+User=tfinance
+Group=tfinance
+WorkingDirectory=/opt/treelogy-finance/web
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3510
+Environment=BACKEND_URL=http://127.0.0.1:3500
+ExecStart=/usr/bin/node dist/server/entry.mjs
+Restart=always
+RestartSec=2
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
+LockPersonality=true
+CapabilityBoundingSet=
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

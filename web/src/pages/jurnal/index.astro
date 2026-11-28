@@ -1,0 +1,69 @@
+---
+import { BookOpenTextIcon, PlusIcon } from "lucide-react";
+
+import Badge from "@/components/Badge.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Pagination from "@/components/Pagination.astro";
+import Section from "@/components/Section.astro";
+import { query } from "@/lib/api";
+import { JOURNAL_SOURCE, PAGE_SIZE } from "@/lib/constants";
+import { describeRange, formatDate } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { JournalEntry } from "@/lib/types";
+import { pageOf, param, rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const url = Astro.url;
+const range = rangeOf(url);
+const writable = canWrite(Astro.locals.me.role);
+// Manual entries are what people come here for; the automatic ones are a filter away.
+const source = url.searchParams.has("sumber") ? param(url, "sumber") : "manual";
+const data = await query<{ total: number; sum: number; rows: JournalEntry[] }>(Astro.locals, "journal.list", {
+  from: range.from, to: range.to, source: source === "semua" ? "" : source, search: param(url, "q"),
+  limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
+});
+---
+
+<App title="Jurnal Umum">
+  <PageHeader title="Jurnal Umum" description="Semua catatan buku besar. Jurnal dari faktur, pembayaran, penjualan kanal, dan penyusutan dibuat otomatis; jurnal umum untuk penyesuaian yang tidak punya formulirnya sendiri.">
+    {writable ? <a slot="actions" href="/jurnal/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Buat jurnal</a> : null}
+  </PageHeader>
+
+  <Section description={describeRange(range)} flush>
+    <Filters slot="actions" search="Cari nomor atau keterangan…" range={range}>
+      <label class="sr-only" for="f-sumber">Sumber</label>
+      <select id="f-sumber" name="sumber" class="field w-auto">
+        <option value="semua" selected={source === "semua"}>Semua sumber</option>
+        {Object.entries(JOURNAL_SOURCE).map(([key, label]) => <option value={key} selected={source === key}>{label}</option>)}
+      </select>
+    </Filters>
+    {
+      data.rows.length > 0 ? (
+        <table class="tbl tbl-tight">
+          <thead><tr><th>Tanggal</th><th>Nomor</th><th>Keterangan</th><th>Sumber</th><th>Akun</th><th class="right">Nilai</th></tr></thead>
+          <tbody>
+            {data.rows.map((entry) => (
+              <tr class={entry.status === "void" ? "text-muted-foreground" : undefined}>
+                <td class="whitespace-nowrap">{formatDate(entry.date)}</td>
+                <td class="whitespace-nowrap"><a href={`/jurnal/${entry.id}`} class="rowlink font-mono text-xs">{entry.entry_no}</a></td>
+                <td class="max-w-sm truncate" title={entry.memo}>{entry.memo || "–"}{entry.status === "void" ? <span class="ml-2"><Badge tone="muted">Dibatalkan</Badge></span> : null}</td>
+                <td class="whitespace-nowrap">{JOURNAL_SOURCE[entry.source] ?? entry.source}</td>
+                <td class="max-w-xs truncate text-muted-foreground">{[...new Set(entry.lines.map((line) => line.name))].join(" · ")}</td>
+                <td class="right"><Money value={entry.total} /></td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td colspan="5">Total nilai jurnal pada saringan ini (tidak termasuk yang dibatalkan)</td><td class="right"><Money value={data.sum} /></td></tr></tfoot>
+        </table>
+      ) : (
+        <EmptyState title={source === "manual" ? "Belum ada jurnal umum pada periode ini" : "Tidak ada jurnal pada saringan ini"} description="Pilih “Semua sumber” untuk melihat jurnal yang dibuat otomatis dari transaksi.">
+          <BookOpenTextIcon slot="icon" aria-hidden="true" />
+        </EmptyState>
+      )
+    }
+    <Pagination slot="footer" total={data.total} pageSize={PAGE_SIZE} noun="jurnal" />
+  </Section>
+</App>

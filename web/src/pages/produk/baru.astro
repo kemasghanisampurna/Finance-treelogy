@@ -1,0 +1,19 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import ProductForm from "@/islands/ProductForm";
+import { batch } from "@/lib/api";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, ProductOption } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/produk");
+const data = await batch<{ accounts: AccountOption[]; products: ProductOption[] }>(Astro.locals, {
+  accounts: { op: "accounts.options" },
+  products: { op: "products.options" },
+});
+---
+
+<App title="Produk baru">
+  <PageHeader title="Produk baru" back={{ href: "/produk", label: "Produk" }} />
+  <ProductForm client:load {...data} />
+</App>

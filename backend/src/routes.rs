@@ -1,0 +1,603 @@
+//! HTTP surface.
+//!
+//! ```text
+//! GET|POST /api/q/{op}      read operation (arguments from the query string or a JSON body)
+//! POST     /api/x/{op}      write operation
+//! POST     /api/batch       several reads in one request, run concurrently
+//! POST     /api/auth/login | logout | password        GET /api/auth/session
+//! POST     /api/hooks/cache database webhook -> cache invalidation
+//! GET      /healthz | /readyz
+//! ```
+
+use std::{collections::HashMap, time::Duration};
+
+use axum::{
+    Extension, Json, Router,
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use bytes::Bytes;
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tower_http::{compression::CompressionLayer, timeout::TimeoutLayer, trace::TraceLayer};
+
+use crate::{
+    auth::{ACCESS_COOKIE, REFRESH_COOKIE, Session, Tokens, read_cookie},
+    cache::Tag,
+    error::AppError,
+    ops,
+    state::AppState,
+};
+
+/// Largest request body accepted, in bytes (2 MiB): a journal with hundreds of lines fits easily.
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+
+/// Longest a request may take before it is answered with a gateway timeout.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Most reads accepted in one batch request.
+const MAX_BATCH_CALLS: usize = 24;
+
+/// Header a state-changing request must carry (see [`csrf_layer`]).
+const CSRF_HEADER: &str = "x-requested-with";
+
+/// Value [`CSRF_HEADER`] must have.
+const CSRF_VALUE: &str = "fin";
+
+/// The session a request arrived with, if any. Set by [`session_layer`].
+#[derive(Clone)]
+struct Caller(Option<Session>);
+
+impl Caller {
+    /// The signed-in caller.
+    ///
+    /// # Returns
+    ///
+    /// The verified session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Unauthorized`] when the request carried no valid session.
+    fn require(&self) -> Result<&Session, AppError> {
+        self.0.as_ref().ok_or(AppError::Unauthorized)
+    }
+}
+
+/// Builds the application router with all middleware.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+///
+/// # Returns
+///
+/// The router, ready to serve.
+pub fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .route("/api/q/{op}", get(read_get).post(read_post))
+        .route("/api/x/{op}", post(write_post))
+        .route("/api/batch", post(batch))
+        .route("/api/auth/login", post(login))
+        .route("/api/auth/logout", post(logout))
+        .route("/api/auth/password", post(change_password))
+        .route("/api/auth/session", get(session_info))
+        .layer(middleware::from_fn_with_state(state.clone(), session_layer))
+        .layer(middleware::from_fn(csrf_layer));
+
+    Router::new()
+        .merge(api)
+        .route("/api/hooks/cache", post(cache_hook))
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/readyz", get(ready))
+        .fallback(|| async { AppError::UnknownOperation("alamat ini".to_owned()) })
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::GATEWAY_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
+        // Brotli and Zstandard first, gzip for anything older. JSON reports shrink about tenfold.
+        .layer(CompressionLayer::new().br(true).zstd(true).gzip(true))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// Rejects state-changing requests that could have come from another site.
+///
+/// Such requests must carry a header a cross-site form cannot set. Together
+/// with `SameSite=Lax` cookies this closes CSRF without any server-side state.
+///
+/// # Arguments
+///
+/// * `request` - The incoming request.
+/// * `next` - The rest of the stack.
+///
+/// # Returns
+///
+/// The downstream response, or 403 when the header is missing.
+async fn csrf_layer(request: Request, next: Next) -> Response {
+    let safe = request.method() == Method::GET || request.method() == Method::HEAD;
+    let marked = request.headers().get(CSRF_HEADER).is_some_and(|v| v == CSRF_VALUE);
+    if !safe && !marked {
+        return AppError::Forbidden("Permintaan ditolak (pemeriksaan asal permintaan).".to_owned()).into_response();
+    }
+    next.run(request).await
+}
+
+/// Resolves the caller from the session cookies.
+///
+/// An expired access token is renewed with the refresh token, and the renewed
+/// cookies are written back on the response. Cookies that no longer identify
+/// anyone are cleared.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `request` - The incoming request.
+/// * `next` - The rest of the stack.
+///
+/// # Returns
+///
+/// The downstream response, possibly with refreshed or cleared session cookies.
+async fn session_layer(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+    let access = read_cookie(request.headers(), ACCESS_COOKIE).map(str::to_owned);
+    let refresh = read_cookie(request.headers(), REFRESH_COOKIE).map(str::to_owned);
+    let had_cookies = access.is_some() || refresh.is_some();
+
+    let mut session = None;
+    let mut renewed: Option<Tokens> = None;
+    if let Some(token) = &access {
+        session = state.auth.verify(token).await.ok();
+    }
+    if session.is_none()
+        && let Some(token) = &refresh
+        && let Ok(tokens) = state.auth.refresh(token).await
+    {
+        session = state.auth.verify(&tokens.access_token).await.ok();
+        if session.is_some() {
+            renewed = Some(tokens);
+        }
+    }
+
+    let signed_in = session.is_some();
+    request.extensions_mut().insert(Caller(session));
+    let mut response = next.run(request).await;
+
+    // Login and logout manage the cookies themselves.
+    if !response.headers().contains_key(header::SET_COOKIE) {
+        if let Some(tokens) = renewed {
+            state.auth.set_session_cookies(response.headers_mut(), &tokens);
+        } else if had_cookies && !signed_in {
+            state.auth.clear_session_cookies(response.headers_mut());
+        }
+    }
+    response
+}
+
+/// Wraps JSON text in a response that no shared cache may store.
+///
+/// # Arguments
+///
+/// * `body` - JSON text, passed through untouched.
+///
+/// # Returns
+///
+/// A `200 OK` JSON response marked `private, no-store`.
+fn json_response(body: Bytes) -> Response {
+    let mut response = Response::new(Body::from(body));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    response
+}
+
+/// Finds an operation and checks it is being called through the right door.
+///
+/// # Arguments
+///
+/// * `name` - Operation name from the path.
+/// * `write` - Whether the request came in on the write route.
+///
+/// # Returns
+///
+/// The operation.
+///
+/// # Errors
+///
+/// Returns [`AppError::UnknownOperation`] for an unknown name and
+/// [`AppError::BadRequest`] when a read is sent to the write route or vice versa.
+fn find_op(name: &str, write: bool) -> Result<&'static ops::Op, AppError> {
+    let op = ops::find(name).ok_or_else(|| AppError::UnknownOperation(name.to_owned()))?;
+    if op.write == write {
+        return Ok(op);
+    }
+    Err(AppError::BadRequest(if op.write {
+        format!("Operasi \"{name}\" mengubah data dan harus dikirim ke /api/x/{name}.")
+    } else {
+        format!("Operasi \"{name}\" hanya membaca data dan harus dikirim ke /api/q/{name}.")
+    }))
+}
+
+/// `GET /api/q/{op}`: a read whose arguments are the query string.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `name` - Operation name.
+/// * `query` - Query-string arguments, all strings.
+///
+/// # Returns
+///
+/// The operation's JSON result.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, for an unknown operation, or when the operation fails.
+async fn read_get(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Path(name): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<Response, AppError> {
+    let op = find_op(&name, false)?;
+    let args = Value::Object(
+        query
+            .into_iter()
+            .map(|(k, v)| (k, Value::String(v)))
+            .collect::<Map<_, _>>(),
+    );
+    Ok(json_response(state.run(caller.require()?, op, &args).await?))
+}
+
+/// `POST /api/q/{op}`: a read whose arguments are a JSON body (for long filters).
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `name` - Operation name.
+/// * `args` - JSON arguments.
+///
+/// # Returns
+///
+/// The operation's JSON result.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, for an unknown operation, or when the operation fails.
+async fn read_post(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Path(name): Path<String>,
+    Json(args): Json<Value>,
+) -> Result<Response, AppError> {
+    let op = find_op(&name, false)?;
+    Ok(json_response(state.run(caller.require()?, op, &args).await?))
+}
+
+/// `POST /api/x/{op}`: an operation that changes data.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `name` - Operation name.
+/// * `args` - JSON arguments.
+///
+/// # Returns
+///
+/// The operation's JSON result (usually the id of what was saved).
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, for an unknown operation, or when the
+/// database refuses the change (role, closed period, accounting rule).
+async fn write_post(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Path(name): Path<String>,
+    Json(args): Json<Value>,
+) -> Result<Response, AppError> {
+    let op = find_op(&name, true)?;
+    Ok(json_response(state.run(caller.require()?, op, &args).await?))
+}
+
+/// One read inside a batch request.
+#[derive(Deserialize)]
+struct BatchCall {
+    /// Operation name.
+    op: String,
+
+    /// Its arguments.
+    #[serde(default)]
+    args: Value,
+}
+
+/// `POST /api/batch`: several reads in one request.
+///
+/// A page usually needs several reads. Sending them together and running them
+/// concurrently costs one HTTP round trip and, in wall-clock terms, one
+/// database round trip: the slowest of them, not their sum.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `calls` - Reads to run, keyed by the name each result is returned under.
+///
+/// # Returns
+///
+/// A JSON object with one result per key.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, when the batch is too large or contains
+/// a write, or when any of the reads fails.
+async fn batch(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Json(calls): Json<HashMap<String, BatchCall>>,
+) -> Result<Response, AppError> {
+    let session = caller.require()?;
+    if calls.len() > MAX_BATCH_CALLS {
+        return Err(AppError::BadRequest(
+            "Terlalu banyak operasi dalam satu permintaan.".to_owned(),
+        ));
+    }
+    let mut tasks = tokio::task::JoinSet::new();
+    for (key, call) in calls {
+        let op = find_op(&call.op, false)?;
+        let (state, session) = (state.clone(), session.clone());
+        tasks.spawn(async move { (key, state.run(&session, op, &call.args).await) });
+    }
+
+    // Results are already JSON text: splice them into one object without re-parsing.
+    let mut body = Vec::with_capacity(4096);
+    body.push(b'{');
+    while let Some(joined) = tasks.join_next().await {
+        let (key, result) = joined.map_err(|_| AppError::Internal)?;
+        let value = result?;
+        if body.len() > 1 {
+            body.push(b',');
+        }
+        body.extend_from_slice(serde_json::to_string(&key).map_err(|_| AppError::Internal)?.as_bytes());
+        body.push(b':');
+        body.extend_from_slice(&value);
+    }
+    body.push(b'}');
+    Ok(json_response(Bytes::from(body)))
+}
+
+/// Body of a sign-in request.
+#[derive(Deserialize)]
+struct LoginBody {
+    /// Account e-mail.
+    email: String,
+
+    /// Password as typed.
+    password: String,
+}
+
+/// `POST /api/auth/login`: signs in and sets the session cookies.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `body` - E-mail and password.
+///
+/// # Returns
+///
+/// The caller's profile, with the session cookies set.
+///
+/// # Errors
+///
+/// Returns [`AppError`] for missing fields, wrong credentials or an unreachable auth server.
+async fn login(State(state): State<AppState>, Json(body): Json<LoginBody>) -> Result<Response, AppError> {
+    let email = body.email.trim().to_lowercase();
+    if email.is_empty() || body.password.is_empty() {
+        return Err(AppError::BadRequest("Isi email dan kata sandi.".to_owned()));
+    }
+    let tokens = state.auth.sign_in(&email, &body.password).await?;
+    let session = state.auth.verify(&tokens.access_token).await?;
+    let mut response = json_response(state.profile(&session).await?);
+    state.auth.set_session_cookies(response.headers_mut(), &tokens);
+    Ok(response)
+}
+
+/// `POST /api/auth/logout`: ends the session and clears the cookies.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`], if any.
+///
+/// # Returns
+///
+/// `{"ok":true}` with both session cookies expired.
+async fn logout(State(state): State<AppState>, Extension(caller): Extension<Caller>) -> Response {
+    if let Some(session) = &caller.0 {
+        state.auth.sign_out(&session.access_token).await;
+    }
+    let mut response = json_response(Bytes::from_static(b"{\"ok\":true}"));
+    state.auth.clear_session_cookies(response.headers_mut());
+    response
+}
+
+/// Body of a password change.
+#[derive(Deserialize)]
+struct PasswordBody {
+    /// The new password.
+    password: String,
+
+    /// The new password again, to catch typing mistakes.
+    confirm: String,
+}
+
+/// `POST /api/auth/password`: sets the caller's own password.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `body` - The new password and its confirmation.
+///
+/// # Returns
+///
+/// `{"ok":true}` once the password is changed and the "must change" flag is cleared.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, when the password is too weak or the
+/// confirmation differs, or when the auth server rejects it.
+async fn change_password(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Json(body): Json<PasswordBody>,
+) -> Result<Response, AppError> {
+    let session = caller.require()?;
+    if body.password.chars().count() < 10 {
+        return Err(AppError::Rule("Kata sandi minimal 10 karakter.".to_owned()));
+    }
+    let has_letter = body.password.chars().any(|c| c.is_ascii_alphabetic());
+    let has_digit = body.password.chars().any(|c| c.is_ascii_digit());
+    if !has_letter || !has_digit {
+        return Err(AppError::Rule(
+            "Kata sandi harus mengandung huruf dan angka.".to_owned(),
+        ));
+    }
+    if body.password != body.confirm {
+        return Err(AppError::Rule("Konfirmasi kata sandi tidak sama.".to_owned()));
+    }
+    state
+        .auth
+        .update_password(&session.access_token, &body.password)
+        .await?;
+    let ack = ops::find("password.ack").ok_or(AppError::Internal)?;
+    state.run(session, ack, &Value::Null).await?;
+    Ok(json_response(Bytes::from_static(b"{\"ok\":true}")))
+}
+
+/// `GET /api/auth/session`: who is signed in.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+///
+/// # Returns
+///
+/// The caller's profile.
+///
+/// # Errors
+///
+/// Returns [`AppError::Unauthorized`] when no valid session came with the request.
+async fn session_info(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+) -> Result<Response, AppError> {
+    Ok(json_response(state.profile(caller.require()?).await?))
+}
+
+/// Compares two byte strings without revealing where they first differ.
+///
+/// # Arguments
+///
+/// * `given` - Value presented by the caller.
+/// * `expected` - The secret.
+///
+/// # Returns
+///
+/// `true` when both are identical.
+fn constant_time_eq(given: &[u8], expected: &[u8]) -> bool {
+    given.len() == expected.len() && given.iter().zip(expected).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+/// `POST /api/hooks/cache`: the database reports that master data changed.
+///
+/// Called by a database webhook when data changes outside this API (the SQL
+/// editor, another instance, a migration). Accepts `{"table": "fin_accounts"}`
+/// or Supabase's webhook payload, which carries the same field. Anything
+/// unrecognised clears everything.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `headers` - Request headers; `x-hook-secret` must match the configured secret.
+/// * `body` - Webhook payload.
+///
+/// # Returns
+///
+/// `{"ok":true}`; 401 for a wrong secret; 404 when no secret is configured.
+async fn cache_hook(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let Some(expected) = &state.config.cache_hook_secret else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let given = headers
+        .get("x-hook-secret")
+        .map(HeaderValue::as_bytes)
+        .unwrap_or_default();
+    if !constant_time_eq(given, expected.as_bytes()) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let tags = payload
+        .get("table")
+        .and_then(Value::as_str)
+        .map_or(&[][..], Tag::for_table);
+    if tags.is_empty() {
+        state.invalidate(&Tag::ALL);
+    } else {
+        state.invalidate(tags);
+    }
+    Json(json!({ "ok": true, "entries": state.cache.entry_count() })).into_response()
+}
+
+/// `GET /readyz`: whether the database answers (for the load balancer and monitoring).
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+///
+/// # Returns
+///
+/// `200 ready`, or `503` when the database cannot be reached.
+async fn ready(State(state): State<AppState>) -> Response {
+    match state.db.ping().await {
+        Ok(()) => "ready".into_response(),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "database unreachable").into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hook secret comparison accepts only an exact match.
+    #[test]
+    fn hook_secret_must_match_exactly() {
+        assert!(constant_time_eq(b"s3cret", b"s3cret"));
+        assert!(!constant_time_eq(b"s3cre", b"s3cret"));
+        assert!(!constant_time_eq(b"s3creT", b"s3cret"));
+        assert!(!constant_time_eq(b"", b"s3cret"));
+    }
+
+    /// A write cannot be smuggled through the read route (which GET can reach), and vice versa.
+    #[test]
+    fn operations_are_bound_to_their_route() {
+        assert!(find_op("dashboard", false).is_ok());
+        assert!(matches!(find_op("dashboard", true), Err(AppError::BadRequest(_))));
+        assert!(find_op("document.save", true).is_ok());
+        assert!(matches!(find_op("document.save", false), Err(AppError::BadRequest(_))));
+        assert!(matches!(
+            find_op("drop.everything", true),
+            Err(AppError::UnknownOperation(_))
+        ));
+    }
+}

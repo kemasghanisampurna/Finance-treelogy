@@ -1,0 +1,17 @@
+---
+import { DOC_STATUS } from "@/lib/constants";
+import { todayISO } from "@/lib/format";
+import type { DocStatus } from "@/lib/types";
+
+import Badge from "./Badge.astro";
+
+interface Props {
+  status: DocStatus;
+  dueDate?: string | null;
+}
+const { status, dueDate } = Astro.props;
+const overdue = (status === "open" || status === "partial") && Boolean(dueDate) && dueDate! < todayISO();
+const meta = DOC_STATUS[status];
+---
+
+{overdue ? <Badge tone="negative">Jatuh tempo</Badge> : <Badge tone={meta.tone}>{meta.label}</Badge>}

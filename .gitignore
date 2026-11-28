@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# build output
+web/dist/
+web/.astro/
+backend/target/
+*.tsbuildinfo
+
+# secrets: never commit
+.env*
+!.env.example
+*.pem
+.claude/settings.local.json
+
+# misc
+.DS_Store
+coverage/
+npm-debug.log*

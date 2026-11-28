@@ -1,0 +1,75 @@
+---
+/** Buku besar of one account for a period: opening balance, movements with a running balance, closing. */
+import { JOURNAL_SOURCE } from "@/lib/constants";
+import { formatDate } from "@/lib/format";
+
+import EmptyState from "./EmptyState.astro";
+import Money from "./Money.astro";
+import Pagination from "./Pagination.astro";
+
+export type LedgerData = {
+  account: { id: string; code: string; name: string; category: string; category_name: string; normal_balance: "debit" | "credit"; class: string } | null;
+  opening: number;
+  debit: number;
+  credit: number;
+  closing: number;
+  count: number;
+  rows: {
+    id: number; date: string; entry_id: string; entry_no: string; memo: string; source: string; description: string;
+    debit: number; credit: number; contact_name: string | null; balance: number; reconciliation_id: string | null;
+  }[];
+};
+
+interface Props {
+  ledger: LedgerData;
+  pageSize: number;
+  /** Column wording: cash accounts read better as money in / money out. */
+  cash?: boolean;
+}
+const { ledger, pageSize, cash = false } = Astro.props;
+// Balances are stored debit-positive; show credit-normal accounts (hutang, pendapatan) as positive too.
+const sign = ledger.account?.normal_balance === "credit" ? -1 : 1;
+---
+
+{
+  ledger.count > 0 || ledger.opening !== 0 ? (
+    <div class="overflow-x-auto">
+      <table class="tbl tbl-tight">
+        <thead>
+          <tr>
+            <th>Tanggal</th><th>Jurnal</th><th>Keterangan</th><th>Kontak</th>
+            <th class="right">{cash ? "Masuk" : "Debit"}</th><th class="right">{cash ? "Keluar" : "Kredit"}</th><th class="right">Saldo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="text-muted-foreground">
+            <td colspan="6">Saldo awal periode</td>
+            <td class="right"><Money value={ledger.opening * sign} parens /></td>
+          </tr>
+          {ledger.rows.map((row) => (
+            <tr>
+              <td class="whitespace-nowrap">{formatDate(row.date)}</td>
+              <td class="whitespace-nowrap"><a href={`/jurnal/${row.entry_id}`} class="rowlink font-mono text-xs">{row.entry_no}</a></td>
+              <td class="max-w-md truncate" title={row.memo}>{row.memo || row.description}<span class="ml-2 text-xs text-muted-foreground">{JOURNAL_SOURCE[row.source] ?? ""}{row.reconciliation_id ? " · direkonsiliasi" : ""}</span></td>
+              <td class="max-w-40 truncate">{row.contact_name ?? "–"}</td>
+              <td class="right"><Money value={row.debit} dash /></td>
+              <td class="right"><Money value={row.credit} dash /></td>
+              <td class="right"><Money value={row.balance * sign} parens /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="4">Mutasi periode dan saldo akhir</td>
+            <td class="right"><Money value={ledger.debit} /></td>
+            <td class="right"><Money value={ledger.credit} /></td>
+            <td class="right"><Money value={ledger.closing * sign} parens /></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  ) : (
+    <EmptyState title="Belum ada transaksi pada periode ini" description="Ubah periode untuk melihat transaksi lain." />
+  )
+}
+<Pagination total={ledger.count} pageSize={pageSize} noun="transaksi" />

@@ -1,0 +1,19 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import DocumentForm from "@/islands/DocumentForm";
+import { UUID_RE } from "@/lib/api";
+import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/kas-bank");
+const options = await formOptions(Astro.locals);
+// Opened from an account's page: start with that account selected.
+const from = Astro.url.searchParams.get("akun");
+---
+
+<App title="Transfer uang">
+  <PageHeader title="Transfer uang" back={{ href: "/kas-bank", label: "Kas & Bank" }} />
+  <DocumentForm client:load type="transfer" {...options} today={todayISO()} defaultCashAccountId={from && UUID_RE.test(from) ? from : null} />
+</App>

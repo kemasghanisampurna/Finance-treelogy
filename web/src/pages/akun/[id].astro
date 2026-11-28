@@ -1,0 +1,65 @@
+---
+import Badge from "@/components/Badge.astro";
+import Filters from "@/components/Filters.astro";
+import Ledger, { type LedgerData } from "@/components/Ledger.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import RecordForm from "@/islands/RecordForm";
+import { UUID_RE, batch } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/constants";
+import { ACCOUNT_FIELDS } from "@/lib/fields";
+import { describeRange, formatRupiah } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import type { Account } from "@/lib/types";
+import { pageOf, rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const range = rangeOf(Astro.url);
+const { account, ledger } = await batch<{ account: Account | null; ledger: LedgerData }>(Astro.locals, {
+  account: { op: "accounts.get", args: { id } },
+  ledger: { op: "ledger", args: { account_id: id, from: range.from, to: range.to, limit: PAGE_SIZE, offset: (pageOf(Astro.url) - 1) * PAGE_SIZE } },
+});
+if (!account || !ledger.account) return Astro.rewrite("/404");
+const me = Astro.locals.me;
+const sign = ledger.account.normal_balance === "credit" ? -1 : 1;
+const { has_entries: _h, link_keys: _l, is_system: _s, ...initial } = account;
+---
+
+<App title={`${account.code} ${account.name}`}>
+  <PageHeader title={account.name} description={account.description || undefined} back={{ href: "/akun", label: "Daftar Akun" }}>
+    <span slot="below" class="flex flex-wrap items-center gap-2 pt-1">
+      <span class="font-mono text-xs text-muted-foreground">{account.code}</span>
+      <Badge>{ledger.account.category_name}</Badge>
+      {account.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}
+      {account.link_keys.map((label) => <Badge tone="info">Dipakai otomatis: {label}</Badge>)}
+    </span>
+    <Fragment slot="actions">
+      {
+        canWrite(me.role) ? (
+          <RecordForm client:idle fields={ACCOUNT_FIELDS} initial={initial} fixed={{ id }} op="account.save" submitLabel="Simpan perubahan" success="Akun diperbarui." dialog={{ trigger: "Ubah", title: `Ubah akun ${account.code}` }} />
+        ) : null
+      }
+      {
+        canAdmin(me.role) && !account.is_system && !account.has_entries ? (
+          <ConfirmButton client:idle op="account.delete" args={{ id }} label="Hapus" title={`Hapus akun ${account.code} ${account.name}?`} description="Hanya akun yang belum pernah dipakai transaksi yang dapat dihapus." confirmLabel="Ya, hapus" success="Akun dihapus." href="/akun" />
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-4">
+    <StatCard label="Saldo awal periode" value={formatRupiah(ledger.opening * sign, { parens: true })} />
+    <StatCard label="Debit" value={formatRupiah(ledger.debit)} />
+    <StatCard label="Kredit" value={formatRupiah(ledger.credit)} />
+    <StatCard label="Saldo akhir periode" value={formatRupiah(ledger.closing * sign, { parens: true })} />
+  </div>
+
+  <Section title="Buku besar" description={describeRange(range)} flush>
+    <Filters slot="actions" range={range} />
+    <Ledger ledger={ledger} pageSize={PAGE_SIZE} />
+  </Section>
+</App>

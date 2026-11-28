@@ -1,0 +1,23 @@
+---
+import Base from "@/layouts/Base.astro";
+
+interface Props {
+  error: unknown;
+}
+const { error } = Astro.props;
+// Messages from the API are written for the user; anything else stays generic.
+const message = error instanceof Error && error.constructor.name === "ApiError" ? error.message : "Terjadi kesalahan saat memuat halaman ini.";
+---
+
+<Base title="Terjadi kesalahan">
+  <main class="grid min-h-dvh place-items-center p-6 text-center">
+    <div class="max-w-md space-y-3">
+      <h1 class="text-xl font-semibold">Halaman tidak dapat dimuat</h1>
+      <p class="text-muted-foreground">{message}</p>
+      <div class="flex justify-center gap-2">
+        <a href={Astro.url.pathname + Astro.url.search} class="btn btn-primary">Coba lagi</a>
+        <a href="/" class="btn btn-outline">Ke Dasbor</a>
+      </div>
+    </div>
+  </main>
+</Base>

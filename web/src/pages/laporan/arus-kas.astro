@@ -1,0 +1,63 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { round } from "@/lib/calc";
+import { describeRange } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = { section: "operating" | "investing" | "financing"; category: string; category_name: string; account_id: string; code: string; name: string; amount: number };
+const range = rangeOf(Astro.url);
+const data = await query<{ rows: Row[]; opening: number; closing: number }>(Astro.locals, "reports.cash_flow", { from: range.from, to: range.to });
+const sections = [
+  { key: "operating", name: "Arus kas dari aktivitas operasional" },
+  { key: "investing", name: "Arus kas dari aktivitas investasi" },
+  { key: "financing", name: "Arus kas dari aktivitas pendanaan" },
+].map((section) => {
+  const rows = data.rows.filter((row) => row.section === section.key);
+  return { ...section, rows, total: round(rows.reduce((s, r) => s + r.amount, 0), 2) };
+});
+const net = round(sections.reduce((s, x) => s + x.total, 0), 2);
+const q = `?dari=${range.from}&sampai=${range.to}`;
+const csv = data.rows.map((r) => ({ aktivitas: sections.find((s) => s.key === r.section)?.name, kelompok: r.category_name, kode: r.code, akun: r.name, jumlah: r.amount }));
+---
+
+<App title="Arus kas">
+  <Report
+    title="Laporan Arus Kas"
+    period={describeRange(range)}
+    description="Metode langsung: setiap kas masuk dan keluar dikelompokkan menurut akun lawannya."
+    narrow
+    csv={{ columns: [{ key: "aktivitas", label: "Aktivitas" }, { key: "kelompok", label: "Kelompok" }, { key: "kode", label: "Kode" }, { key: "akun", label: "Akun" }, { key: "jumlah", label: "Jumlah" }], rows: csv }}
+  >
+    <Filters slot="controls" range={range} />
+    <table class="tbl tbl-tight">
+      {
+        sections.map((section) => (
+          <tbody>
+            <tr><td colspan="2" class="bg-muted/40 text-xs font-medium tracking-wide text-muted-foreground uppercase">{section.name}</td></tr>
+            {section.rows.length > 0 ? (
+              section.rows.map((row) => (
+                <tr>
+                  <td class="pl-6!"><a href={`/akun/${row.account_id}${q}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{row.code}</span> {row.name}</a></td>
+                  <td class="right"><Money value={row.amount} parens /></td>
+                </tr>
+              ))
+            ) : (
+              <tr><td colspan="2" class="pl-6! text-muted-foreground">Tidak ada arus kas</td></tr>
+            )}
+            <tr class="font-medium"><td>Kas bersih dari aktivitas ini</td><td class="right"><Money value={section.total} parens /></td></tr>
+          </tbody>
+        ))
+      }
+      <tfoot>
+        <tr><td>Kenaikan (penurunan) kas</td><td class="right"><Money value={net} parens /></td></tr>
+        <tr class="font-normal"><td>Kas dan bank awal periode</td><td class="right"><Money value={data.opening} parens /></td></tr>
+        <tr class="text-base"><td>Kas dan bank akhir periode</td><td class="right"><Money value={data.closing} parens prefix /></td></tr>
+      </tfoot>
+    </table>
+    {round(data.opening + net - data.closing, 2) !== 0 ? <p slot="footer" class="border-t p-4 text-negative">Arus kas tidak menjelaskan seluruh perubahan saldo kas. Hubungi pengembang.</p> : null}
+  </Report>
+</App>

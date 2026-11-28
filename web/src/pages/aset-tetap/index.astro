@@ -1,0 +1,162 @@
+---
+import { Building2Icon } from "lucide-react";
+
+import Badge from "@/components/Badge.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
+import ConfirmButton from "@/islands/ConfirmButton";
+import RecordForm from "@/islands/RecordForm";
+import { batch } from "@/lib/api";
+import { ASSET_FIELDS } from "@/lib/fields";
+import { addMonths, formatAmount, formatDate, formatMonth, formatRupiah, startOfMonth, todayISO } from "@/lib/format";
+import { canAdmin, canWrite } from "@/lib/permissions";
+import type { AccountOption } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+type Asset = {
+  id: string; asset_no: string; name: string; status: "active" | "disposed"; acquired_date: string; depreciation_start: string;
+  cost: number; residual_value: number; useful_life_months: number; monthly: number; accumulated: number; book_value: number;
+  months_done: number; last_period: string | null; asset_account_id: string; accum_account_id: string; expense_account_id: string; notes: string;
+};
+type Run = { period: string; assets: number; amount: number; entry_id: string };
+
+const me = Astro.locals.me;
+const writable = canWrite(me.role);
+const { register, accounts } = await batch<{ register: { assets: Asset[]; runs: Run[] }; accounts: AccountOption[] }>(Astro.locals, {
+  register: { op: "assets.register" },
+  accounts: { op: "accounts.options" },
+});
+const { assets, runs } = register;
+const active = assets.filter((a) => a.status === "active");
+const thisMonth = startOfMonth(todayISO());
+// Offer the months that still need a run: after the last run, up to this month (at most a year back).
+const lastRun = runs[0]?.period ?? null;
+const due: string[] = [];
+for (let m = thisMonth, i = 0; i < 12 && (!lastRun || m > lastRun); m = addMonths(m, -1), i += 1) {
+  if (active.some((a) => a.depreciation_start <= m && a.book_value > a.residual_value)) due.unshift(m);
+}
+const defaults = {
+  expense_account_id: accounts.find((a) => a.code === "6-60300")?.id ?? null,
+  acquired_date: todayISO(),
+  useful_life_months: 48,
+};
+---
+
+<App title="Aset Tetap">
+  <PageHeader title="Aset Tetap" description="Daftar aset dan penyusutan garis lurus bulanan. Pembelian asetnya sendiri dicatat lewat Faktur Pembelian atau Kirim Uang ke akun aset; daftarkan di sini agar penyusutannya berjalan.">
+    {
+      writable ? (
+        <RecordForm
+          slot="actions"
+          client:idle
+          fields={ASSET_FIELDS}
+          initial={defaults}
+          accounts={accounts}
+          op="asset.save"
+          submitLabel="Simpan aset"
+          success="Aset terdaftar."
+          dialog={{ trigger: "+ Daftarkan aset", title: "Daftarkan aset tetap", triggerClass: "btn btn-primary" }}
+        />
+      ) : null
+    }
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-3">
+    <StatCard label="Harga perolehan" value={formatRupiah(active.reduce((s, a) => s + a.cost, 0))} hint={`${active.length} aset aktif`} />
+    <StatCard label="Akumulasi penyusutan" value={formatRupiah(active.reduce((s, a) => s + a.accumulated, 0))} />
+    <StatCard label="Nilai buku" value={formatRupiah(active.reduce((s, a) => s + a.book_value, 0))} />
+  </div>
+
+  {
+    writable && due.length > 0 ? (
+      <Section title="Penyusutan yang belum dijalankan" class="mb-6">
+        <div class="flex flex-wrap gap-2">
+          {due.map((month, index) => (
+            <ConfirmButton
+              client:visible
+              op="depreciation.run"
+              args={{ period: month }}
+              label={`Jalankan ${formatMonth(month)}`}
+              title={`Jalankan penyusutan ${formatMonth(month)}?`}
+              description="Satu jurnal penyusutan dibuat untuk semua aset aktif, bertanggal akhir bulan tersebut."
+              confirmLabel="Jalankan"
+              success={`Penyusutan ${formatMonth(month)} dibukukan.`}
+              variant={index === 0 ? "outline" : "ghost"}
+            />
+          ))}
+        </div>
+        <p class="mt-2 text-xs text-muted-foreground">Jalankan berurutan dari bulan paling lama.</p>
+      </Section>
+    ) : null
+  }
+
+  <Section title="Daftar aset" flush>
+    {
+      assets.length > 0 ? (
+        <table class="tbl">
+          <thead><tr><th>Nomor</th><th>Nama</th><th>Diperoleh</th><th class="right">Harga perolehan</th><th class="right">Per bulan</th><th class="right">Akumulasi</th><th class="right">Nilai buku</th><th>Progres</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {assets.map((asset) => (
+              <tr class={asset.status === "disposed" ? "text-muted-foreground" : undefined}>
+                <td class="font-mono text-xs">{asset.asset_no}</td>
+                <td>{asset.name}{asset.status === "disposed" ? <span class="ml-2"><Badge tone="muted">Dilepas</Badge></span> : null}</td>
+                <td class="whitespace-nowrap">{formatDate(asset.acquired_date)}</td>
+                <td class="right"><Money value={asset.cost} /></td>
+                <td class="right"><Money value={asset.monthly} /></td>
+                <td class="right"><Money value={asset.accumulated} dash /></td>
+                <td class="right"><Money value={asset.book_value} /></td>
+                <td class="num whitespace-nowrap text-muted-foreground">{formatAmount(asset.months_done)}/{formatAmount(asset.useful_life_months)} bln</td>
+                <td class="right whitespace-nowrap">
+                  {writable && asset.status === "active" ? (
+                    <span class="inline-flex gap-1">
+                      <RecordForm
+                        client:visible
+                        fields={ASSET_FIELDS}
+                        initial={{ ...asset }}
+                        fixed={{ id: asset.id }}
+                        accounts={accounts}
+                        op="asset.save"
+                        submitLabel="Simpan perubahan"
+                        success="Aset diperbarui."
+                        dialog={{ trigger: "Ubah", title: `Ubah ${asset.name}`, triggerClass: "btn btn-ghost btn-sm" }}
+                      />
+                      <ConfirmButton client:visible op="asset.status" args={{ id: asset.id, status: "disposed" }} label="Lepas" title={`Lepas aset ${asset.name}?`} description="Aset berhenti disusutkan. Jurnal pelepasannya (penjualan atau penghapusan) dicatat terpisah lewat Jurnal Umum." confirmLabel="Lepas aset" success="Aset dilepas." variant="ghost" size="sm" />
+                      {asset.months_done === 0 && canAdmin(me.role) ? <ConfirmButton client:visible op="asset.delete" args={{ id: asset.id }} label="Hapus" title={`Hapus ${asset.name}?`} description="Aset yang belum pernah disusutkan dapat dihapus dari daftar." confirmLabel="Ya, hapus" success="Aset dihapus." variant="ghost" size="sm" /> : null}
+                    </span>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <EmptyState title="Belum ada aset tetap" description="Daftarkan mesin, kendaraan, atau peralatan yang dipakai lebih dari setahun agar biayanya dibebankan bertahap lewat penyusutan.">
+          <Building2Icon slot="icon" aria-hidden="true" />
+        </EmptyState>
+      )
+    }
+  </Section>
+
+  {
+    runs.length > 0 ? (
+      <Section title="Riwayat penyusutan" class="mt-6" flush>
+        <table class="tbl">
+          <thead><tr><th>Bulan</th><th class="right">Aset</th><th class="right">Jumlah</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <tbody>
+            {runs.map((run, index) => (
+              <tr>
+                <td><a href={`/jurnal/${run.entry_id}`} class="rowlink">{formatMonth(run.period)}</a></td>
+                <td class="right num">{formatAmount(run.assets)}</td>
+                <td class="right"><Money value={run.amount} /></td>
+                <td class="right">{index === 0 && canAdmin(me.role) ? <ConfirmButton client:visible op="depreciation.void" args={{ period: run.period }} label="Batalkan" title={`Batalkan penyusutan ${formatMonth(run.period)}?`} description="Jurnalnya dibatalkan dan bulan ini dapat dijalankan ulang. Hanya bulan terakhir yang dapat dibatalkan." confirmLabel="Ya, batalkan" success="Penyusutan dibatalkan." variant="ghost" size="sm" /> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    ) : null
+  }
+</App>

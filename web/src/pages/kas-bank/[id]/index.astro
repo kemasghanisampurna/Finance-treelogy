@@ -1,0 +1,54 @@
+---
+import { ArrowDownLeftIcon, ArrowUpRightIcon, ScaleIcon } from "lucide-react";
+
+import Filters from "@/components/Filters.astro";
+import Ledger, { type LedgerData } from "@/components/Ledger.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
+import { UUID_RE, query } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/constants";
+import { describeRange, formatRupiah } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import { pageOf, rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const { id } = Astro.params;
+if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
+const range = rangeOf(Astro.url);
+const ledger = await query<LedgerData>(Astro.locals, "ledger", {
+  account_id: id, from: range.from, to: range.to, limit: PAGE_SIZE, offset: (pageOf(Astro.url) - 1) * PAGE_SIZE,
+});
+const account = ledger.account;
+if (!account || (account.category !== "cash_bank" && account.category !== "credit_card")) return Astro.rewrite("/404");
+const writable = canWrite(Astro.locals.me.role);
+const sign = account.normal_balance === "credit" ? -1 : 1;
+---
+
+<App title={account.name}>
+  <PageHeader title={account.name} description={`${account.code} · ${account.category_name}`} back={{ href: "/kas-bank", label: "Kas & Bank" }}>
+    <Fragment slot="actions">
+      <a href={`/akun/${account.id}`} class="btn btn-ghost">Detail akun</a>
+      {
+        writable ? (
+          <>
+            <a href={`/kas-bank/${account.id}/rekonsiliasi`} class="btn btn-outline"><ScaleIcon aria-hidden="true" />Rekonsiliasi</a>
+            <a href={`/kas-bank/kirim-uang/baru?akun=${account.id}`} class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Kirim uang</a>
+            <a href={`/kas-bank/terima-uang/baru?akun=${account.id}`} class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Terima uang</a>
+          </>
+        ) : null
+      }
+    </Fragment>
+  </PageHeader>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-3">
+    <StatCard label="Saldo akhir periode" value={formatRupiah(ledger.closing * sign, { parens: true })} />
+    <StatCard label="Uang masuk" value={formatRupiah(ledger.debit)} tone="positive" />
+    <StatCard label="Uang keluar" value={formatRupiah(ledger.credit)} />
+  </div>
+
+  <Section title="Mutasi rekening" description={describeRange(range)} flush>
+    <Filters slot="actions" range={range} />
+    <Ledger ledger={ledger} pageSize={PAGE_SIZE} cash />
+  </Section>
+</App>

@@ -515,9 +515,7 @@ impl Auth {
             .unwrap_or_default();
         Err(match (status, code) {
             (_, "same_password") => AppError::Rule("Kata sandi baru harus berbeda dari yang lama.".to_owned()),
-            (_, "weak_password") => {
-                AppError::Rule("Kata sandi terlalu lemah. Gunakan yang lebih panjang dan tidak umum.".to_owned())
-            }
+            (_, "weak_password") => AppError::Rule(weak_password_message(&body).to_owned()),
             (401 | 403, _) => AppError::Unauthorized,
             (422, _) => AppError::Rule(
                 "Kata sandi tidak diterima. Gunakan minimal 10 karakter dengan huruf dan angka.".to_owned(),
@@ -575,6 +573,31 @@ impl Auth {
                 headers.append(header::SET_COOKIE, cookie);
             }
         }
+    }
+}
+
+/// Words the auth server's `weak_password` refusal for the user.
+///
+/// The server lists why in `weak_password.reasons`: `pwned` (found in a breach list by
+/// leaked-password protection), `length` or `characters`.
+///
+/// # Arguments
+///
+/// * `body` - The refusal's JSON body.
+///
+/// # Returns
+///
+/// The message to show.
+fn weak_password_message(body: &Value) -> &'static str {
+    let reasons = body
+        .pointer("/weak_password/reasons")
+        .and_then(Value::as_array)
+        .map(|reasons| reasons.iter().filter_map(Value::as_str).collect::<Vec<_>>())
+        .unwrap_or_default();
+    if reasons.contains(&"pwned") {
+        "Kata sandi ini pernah bocor di internet, jadi tidak bisa dipakai. Buat kata sandi lain yang belum pernah Anda pakai di mana pun."
+    } else {
+        "Kata sandi terlalu lemah. Gunakan yang lebih panjang dan tidak umum."
     }
 }
 
@@ -689,6 +712,16 @@ mod tests {
             auth.verify("eyJhbGciOiJub25lIn0.e30.").await,
             Err(AppError::Unauthorized)
         ));
+    }
+
+    /// A breached password is named as such; anything else falls back to "too weak".
+    #[test]
+    fn weak_password_reasons_are_worded() {
+        let pwned = json!({ "error_code": "weak_password", "weak_password": { "reasons": ["pwned"] } });
+        assert!(weak_password_message(&pwned).contains("bocor"));
+        let short = json!({ "error_code": "weak_password", "weak_password": { "reasons": ["length"] } });
+        assert!(weak_password_message(&short).contains("terlalu lemah"));
+        assert!(weak_password_message(&Value::Null).contains("terlalu lemah"));
     }
 
     /// An unknown key id right after a key fetch is rejected without another fetch.

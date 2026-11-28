@@ -552,42 +552,61 @@ fn looks_like_token(token: &str) -> bool {
 
 /// `POST /api/auth/recover`: sets a password from an e-mailed one-time link and signs in.
 ///
-/// The password is checked before the token is redeemed, because redeeming uses the
-/// link up: a typo in the confirmation must not cost the user their link.
+/// The local policy is checked before the token is redeemed, because redeeming uses the
+/// link up: a typo in the confirmation must not cost the user their link. The auth server
+/// has checks of its own that can only run after redeeming (leaked-password protection),
+/// so a refusal there still leaves the browser signed in by the link; the next attempt
+/// from that browser finds the link used and carries on with that session instead. To
+/// the user it is simply "choose another password".
 ///
 /// # Arguments
 ///
 /// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`], if any.
 /// * `body` - The token, the new password and its confirmation.
 ///
 /// # Returns
 ///
-/// The caller's profile, with the session cookies set.
+/// The caller's profile, with the session cookies set when the link was redeemed now.
 ///
 /// # Errors
 ///
-/// Returns [`AppError`] for a malformed, expired or used link, a password that breaks
-/// the policy, or an unreachable auth server. When the link was valid but the auth
-/// server then refuses the password, the session cookies are still set: the account
-/// keeps its "must change password" flag, so the next page is the change-password form.
-async fn recover(State(state): State<AppState>, Json(body): Json<RecoverBody>) -> Result<Response, AppError> {
+/// Returns [`AppError`] for a malformed, expired or used link with no session to fall back
+/// on, a password that breaks the policy or that the auth server refuses, or an
+/// unreachable auth server. A refusal after redeeming still sets the session cookies.
+async fn recover(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Json(body): Json<RecoverBody>,
+) -> Result<Response, AppError> {
     let token = body.token.trim();
-    if !looks_like_token(token) {
+    if !looks_like_token(token) && caller.0.is_none() {
         return Err(AppError::Rule(
             "Link tidak lengkap. Buka lagi link dari email, atau minta link baru.".to_owned(),
         ));
     }
     check_new_password(&body.password, &body.confirm)?;
 
-    let tokens = state.auth.redeem_recovery(token).await?;
-    let session = state.auth.verify(&tokens.access_token).await?;
-    let outcome = set_password(&state, &session, &body.password).await;
+    let redeemed = if looks_like_token(token) {
+        state.auth.redeem_recovery(token).await
+    } else {
+        Err(AppError::Rule(String::new()))
+    };
+    let (session, fresh) = match (redeemed, caller.0) {
+        (Ok(tokens), _) => (state.auth.verify(&tokens.access_token).await?, Some(tokens)),
+        // Used or expired, but this browser is already signed in (by this link, a moment ago).
+        (Err(AppError::Rule(_)), Some(session)) => (session, None),
+        (Err(error), _) => return Err(error),
+    };
 
+    let outcome = set_password(&state, &session, &body.password).await;
     let mut response = match outcome {
         Ok(()) => json_response(state.profile(&session).await?),
         Err(error) => error.into_response(),
     };
-    state.auth.set_session_cookies(response.headers_mut(), &tokens);
+    if let Some(tokens) = fresh {
+        state.auth.set_session_cookies(response.headers_mut(), &tokens);
+    }
     Ok(response)
 }
 

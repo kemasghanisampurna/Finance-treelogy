@@ -4,7 +4,7 @@
 //! GET|POST /api/q/{op}      read operation (arguments from the query string or a JSON body)
 //! POST     /api/x/{op}      write operation
 //! POST     /api/batch       several reads in one request, run concurrently
-//! POST     /api/auth/login | logout | password        GET /api/auth/session
+//! POST     /api/auth/login | logout | password | recover        GET /api/auth/session
 //! POST     /api/hooks/cache database webhook -> cache invalidation
 //! GET      /healthz | /readyz
 //! ```
@@ -84,6 +84,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/password", post(change_password))
+        .route("/api/auth/recover", post(recover))
         .route("/api/auth/session", get(session_info))
         .layer(middleware::from_fn_with_state(state.clone(), session_layer))
         .layer(middleware::from_fn(csrf_layer));
@@ -462,26 +463,132 @@ async fn change_password(
     Json(body): Json<PasswordBody>,
 ) -> Result<Response, AppError> {
     let session = caller.require()?;
-    if body.password.chars().count() < 10 {
+    check_new_password(&body.password, &body.confirm)?;
+    set_password(&state, session, &body.password).await?;
+    Ok(json_response(Bytes::from_static(b"{\"ok\":true}")))
+}
+
+/// The local password policy, shared by every way of choosing a password.
+///
+/// # Arguments
+///
+/// * `password` - The new password.
+/// * `confirm` - The same password typed again.
+///
+/// # Returns
+///
+/// Nothing when the password is acceptable.
+///
+/// # Errors
+///
+/// Returns [`AppError::Rule`] naming the first rule the password breaks.
+fn check_new_password(password: &str, confirm: &str) -> Result<(), AppError> {
+    if password.chars().count() < 10 {
         return Err(AppError::Rule("Kata sandi minimal 10 karakter.".to_owned()));
     }
-    let has_letter = body.password.chars().any(|c| c.is_ascii_alphabetic());
-    let has_digit = body.password.chars().any(|c| c.is_ascii_digit());
+    let has_letter = password.chars().any(|c| c.is_ascii_alphabetic());
+    let has_digit = password.chars().any(|c| c.is_ascii_digit());
     if !has_letter || !has_digit {
         return Err(AppError::Rule(
             "Kata sandi harus mengandung huruf dan angka.".to_owned(),
         ));
     }
-    if body.password != body.confirm {
+    if password != confirm {
         return Err(AppError::Rule("Konfirmasi kata sandi tidak sama.".to_owned()));
     }
-    state
-        .auth
-        .update_password(&session.access_token, &body.password)
-        .await?;
+    Ok(())
+}
+
+/// Sets a session's password at the auth server and clears the "must change" flag.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `session` - The account whose password changes.
+/// * `password` - The new password, already checked by [`check_new_password`].
+///
+/// # Returns
+///
+/// Nothing on success.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when the auth server rejects the password or the flag cannot be cleared.
+async fn set_password(state: &AppState, session: &Session, password: &str) -> Result<(), AppError> {
+    state.auth.update_password(&session.access_token, password).await?;
     let ack = ops::find("password.ack").ok_or(AppError::Internal)?;
     state.run(session, ack, &Value::Null).await?;
-    Ok(json_response(Bytes::from_static(b"{\"ok\":true}")))
+    Ok(())
+}
+
+/// Body of a password set through an e-mailed link.
+#[derive(Deserialize)]
+struct RecoverBody {
+    /// The one-time token from the link (`?token=`).
+    token: String,
+
+    /// The new password.
+    password: String,
+
+    /// The new password again, to catch typing mistakes.
+    confirm: String,
+}
+
+/// Whether a string has the shape of a recovery token: URL-safe characters, sane length.
+///
+/// # Arguments
+///
+/// * `token` - The token from the request.
+///
+/// # Returns
+///
+/// `true` when it is worth sending to the auth server at all.
+fn looks_like_token(token: &str) -> bool {
+    (16..=256).contains(&token.len())
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// `POST /api/auth/recover`: sets a password from an e-mailed one-time link and signs in.
+///
+/// The password is checked before the token is redeemed, because redeeming uses the
+/// link up: a typo in the confirmation must not cost the user their link.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `body` - The token, the new password and its confirmation.
+///
+/// # Returns
+///
+/// The caller's profile, with the session cookies set.
+///
+/// # Errors
+///
+/// Returns [`AppError`] for a malformed, expired or used link, a password that breaks
+/// the policy, or an unreachable auth server. When the link was valid but the auth
+/// server then refuses the password, the session cookies are still set: the account
+/// keeps its "must change password" flag, so the next page is the change-password form.
+async fn recover(State(state): State<AppState>, Json(body): Json<RecoverBody>) -> Result<Response, AppError> {
+    let token = body.token.trim();
+    if !looks_like_token(token) {
+        return Err(AppError::Rule(
+            "Link tidak lengkap. Buka lagi link dari email, atau minta link baru.".to_owned(),
+        ));
+    }
+    check_new_password(&body.password, &body.confirm)?;
+
+    let tokens = state.auth.redeem_recovery(token).await?;
+    let session = state.auth.verify(&tokens.access_token).await?;
+    let outcome = set_password(&state, &session, &body.password).await;
+
+    let mut response = match outcome {
+        Ok(()) => json_response(state.profile(&session).await?),
+        Err(error) => error.into_response(),
+    };
+    state.auth.set_session_cookies(response.headers_mut(), &tokens);
+    Ok(response)
 }
 
 /// `GET /api/auth/session`: who is signed in.
@@ -599,5 +706,32 @@ mod tests {
             find_op("drop.everything", true),
             Err(AppError::UnknownOperation(_))
         ));
+    }
+
+    /// The password policy: length, letters and digits, and a matching confirmation.
+    #[test]
+    fn the_password_policy_names_the_broken_rule() {
+        let rule = |p: &str, c: &str| match check_new_password(p, c) {
+            Err(AppError::Rule(message)) => message,
+            other => panic!("expected a rule error, got {other:?}"),
+        };
+        assert!(rule("short1", "short1").contains("10 karakter"));
+        assert!(rule("onlyletterslong", "onlyletterslong").contains("huruf dan angka"));
+        assert!(rule("1234567890123", "1234567890123").contains("huruf dan angka"));
+        assert!(rule("goodpassword1", "goodpassword2").contains("Konfirmasi"));
+        assert!(check_new_password("goodpassword1", "goodpassword1").is_ok());
+    }
+
+    /// Only URL-safe tokens of a plausible length reach the auth server.
+    #[test]
+    fn recovery_tokens_are_shape_checked() {
+        assert!(looks_like_token(
+            "pkce_0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+        ));
+        assert!(looks_like_token(&"a".repeat(56)));
+        assert!(!looks_like_token("short"));
+        assert!(!looks_like_token(&"a".repeat(257)));
+        assert!(!looks_like_token("abc def ghi jkl mno pqr"));
+        assert!(!looks_like_token("../../../../etc/passwd/xx"));
     }
 }

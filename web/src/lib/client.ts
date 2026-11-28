@@ -46,7 +46,7 @@ export function read<T = unknown>(op: string, args: unknown = {}): Promise<Resul
 }
 
 /** Auth endpoints: login, logout, password. */
-export function auth<T = unknown>(action: "login" | "logout" | "password", body: unknown = {}): Promise<Result<T>> {
+export function auth<T = unknown>(action: "login" | "logout" | "password" | "recover", body: unknown = {}): Promise<Result<T>> {
   return send<T>(`/api/auth/${action}`, body);
 }
 

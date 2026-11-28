@@ -416,6 +416,49 @@ impl Auth {
             })
     }
 
+    /// Redeems a one-time recovery token for a session.
+    ///
+    /// The token is the `hashed_token` of a recovery link generated with the admin API
+    /// (`scripts/send-password-link.mjs`). Redeeming it signs the user in; it can be
+    /// used once and expires after the project's e-mail OTP lifetime (one hour).
+    ///
+    /// # Arguments
+    ///
+    /// * `token_hash` - The token from the link, already checked for shape.
+    ///
+    /// # Returns
+    ///
+    /// A fresh token pair for the account the link was made for.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Rule`] when the link is expired, used or unknown (worded
+    /// for the user), and [`AppError::AuthUpstream`] when the auth server cannot be reached.
+    pub async fn redeem_recovery(&self, token_hash: &str) -> Result<Tokens, AppError> {
+        let response = self
+            .http
+            .post(format!("{}/verify", self.base))
+            .header("apikey", &self.api_key)
+            .json(&json!({ "type": "recovery", "token_hash": token_hash }))
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "auth server unreachable");
+                AppError::AuthUpstream
+            })?;
+        let status = response.status();
+        if status.is_success() {
+            return response.json().await.map_err(|_| AppError::AuthUpstream);
+        }
+        Err(match status.as_u16() {
+            400 | 401 | 403 | 404 | 410 | 422 => AppError::Rule(
+                "Link ini sudah kedaluwarsa atau sudah dipakai. Minta link baru ke pemilik atau admin.".to_owned(),
+            ),
+            429 => AppError::Rule("Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.".to_owned()),
+            _ => AppError::AuthUpstream,
+        })
+    }
+
     /// Ends the session at the auth server. Best effort: the cookies are cleared regardless.
     ///
     /// # Arguments

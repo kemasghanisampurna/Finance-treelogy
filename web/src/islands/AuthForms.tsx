@@ -104,6 +104,68 @@ export function PasswordForm({ email, forced }: { email: string; forced: boolean
   );
 }
 
+/**
+ * Sets a password from an e-mailed one-time link (`/atur-sandi?token=…`).
+ *
+ * The token is read in the browser and taken out of the address bar at once, so it
+ * does not linger in history or reach anything that copies the URL.
+ */
+export function RecoverForm() {
+  const [token] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const value = new URLSearchParams(window.location.search).get("token") ?? "";
+    if (value) window.history.replaceState(null, "", window.location.pathname);
+    return value;
+  });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: SubmitLike) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setPending(true);
+    setError(null);
+    const result = await auth("recover", { token, password: data.get("password"), confirm: data.get("confirm") });
+    // Signed in either way once the link was valid; the app routes on from "/".
+    if (result.ok) {
+      window.location.assign("/");
+      return;
+    }
+    setError(result.error);
+    setPending(false);
+  }
+
+  if (!token) {
+    return (
+      <div className="space-y-4">
+        <FormError message="Link tidak lengkap. Buka lagi link dari email, atau minta link baru ke pemilik atau admin." />
+        <a href="/masuk" className="btn btn-outline w-full">
+          Ke halaman masuk
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="password">Kata sandi baru</Label>
+        <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={10} autoFocus className="h-10" />
+        <p className="text-xs text-muted-foreground">Minimal 10 karakter, mengandung huruf dan angka.</p>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="confirm">Ulangi kata sandi baru</Label>
+        <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required minLength={10} className="h-10" />
+      </div>
+      <FormError message={error} />
+      <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
+        {pending ? <Spinner /> : null}
+        Simpan dan masuk
+      </Button>
+    </form>
+  );
+}
+
 export function SignOutButton() {
   return (
     <Button

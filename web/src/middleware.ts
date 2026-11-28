@@ -14,6 +14,9 @@ import type { Profile } from "@/lib/types";
 
 const PUBLIC = new Set(["/masuk"]);
 
+/** Pages anyone may open, signed in or not: an e-mailed link works whoever holds the browser. */
+const OPEN = new Set(["/atur-sandi"]);
+
 /** Applies the Set-Cookie headers the API sent to the cookie header we forward. */
 function mergeCookies(header: string, setCookies: string[]): string {
   const jar = new Map<string, string>();
@@ -37,6 +40,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Assets and the API itself (proxied in dev) are not pages.
   if (pathname.startsWith("/_") || pathname.startsWith("/api/") || /\.[a-z0-9]+$/i.test(pathname)) {
     return next();
+  }
+
+  if (OPEN.has(pathname)) {
+    const response = await next();
+    response.headers.set("cache-control", "private, no-store");
+    // The page URL carries a one-time token; never hand it to another site.
+    response.headers.set("referrer-policy", "no-referrer");
+    return response;
   }
 
   const incoming = context.request.headers.get("cookie") ?? "";

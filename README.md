@@ -39,6 +39,21 @@ browser ──► nginx (TLS) ──► /api/*  ──► Rust API (Axum, 127.0.
 4. **Penjualan → Pencairan**: catat setiap pencairan dana marketplace agar piutang kanal berkurang.
 5. **Pengaturan → Pengguna**: buat akun tim finance (sandi sementara, wajib diganti saat masuk pertama).
 
+### Link atur kata sandi lewat email
+
+Untuk anggota yang lupa sandi (termasuk Pemilik, yang tidak punya admin di atasnya), kirim link sekali pakai
+yang berlaku satu jam. Link membuka `/atur-sandi`, menyetel sandi baru, lalu langsung masuk. Email dikirim
+lewat akun SMTP omnichannel, jadi skripnya dijalankan dengan environment omnichannel di VPS:
+
+```sh
+scp scripts/send-password-link.mjs treelogy-vps:/tmp/
+ssh treelogy-vps 'sudo systemd-run --quiet --wait --pipe --collect -p User=treelogy -p Group=treelogy \
+  -p WorkingDirectory=/opt/treelogy/app -p EnvironmentFile=/etc/treelogy/env \
+  /usr/bin/node /tmp/send-password-link.mjs nama@treelogy.com; rm -f /tmp/send-password-link.mjs'
+```
+
+Hanya anggota aktif yang dikirimi link. Email reset bawaan Supabase tidak dipakai (Site URL project tidak diatur).
+
 ## Pengembangan lokal
 
 Butuh Node 24+, Rust stable. Database lokal dalam memori (tidak menyentuh produksi):

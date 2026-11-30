@@ -142,6 +142,11 @@ export type DocumentListRow = {
   tags?: string[];
 };
 
+/** A row of a document list, or a journal entry on expense accounts (Jurnal's expense list shows those too). */
+export type ListRow =
+  | DocumentListRow
+  | (Omit<DocumentListRow, "doc_type" | "status"> & { doc_type: "journal"; status: "closed"; source: string | null });
+
 export type DocumentList = { total: number; sum: number; rows: DocumentListRow[] };
 
 export type DocumentLine = {

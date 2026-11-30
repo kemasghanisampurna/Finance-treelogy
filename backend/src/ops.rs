@@ -594,7 +594,8 @@ pub static OPS: &[Op] = &[
         with f as (
           select d.id, d.doc_type, d.doc_no, d.date, d.due_date, d.status, d.total, d.amount_paid, d.balance_due,
                  d.reference, d.memo, d.contact_id, c.name as contact_name,
-                 d.cash_account_id, ca.name as cash_account_name, d.to_account_id, ta.name as to_account_name
+                 d.cash_account_id, ca.name as cash_account_name, d.to_account_id, ta.name as to_account_name,
+                 null::text as source
             from public.fin_documents d
             left join public.fin_contacts c on c.id = d.contact_id
             left join public.fin_accounts ca on ca.id = d.cash_account_id
@@ -619,20 +620,46 @@ pub static OPS: &[Op] = &[
              and (coalesce($1->>'q', '') = ''
                   or d.doc_no ilike '%' || ($1->>'q') || '%' or d.reference ilike '%' || ($1->>'q') || '%'
                   or d.memo ilike '%' || ($1->>'q') || '%' or c.name ilike '%' || ($1->>'q') || '%')
+          -- Jurnal's expense list also lists the journal entries posted to expense accounts
+          -- (Expenses, Other Expense, Cost of Sales), as Closed, for what they put there.
+          union all
+          select e.id, 'journal', e.entry_no, e.date, null::date, 'closed', x.amount, x.amount, 0::numeric,
+                 ''::text, e.memo, null::uuid, null::text, null::uuid, null::text, null::uuid, null::text, e.source
+            from public.fin_journal_entries e
+            cross join lateral (
+              select sum(l.debit - l.credit) as amount from public.fin_journal_lines l
+                join public.fin_accounts a on a.id = l.account_id and a.category in ('expense', 'other_expense', 'cogs')
+               where l.entry_id = e.id) x
+           where coalesce($1->>'journals', '') = '1' and coalesce($1->>'status', '') = ''
+             and e.status = 'posted' and e.source in ('manual', 'opening') and x.amount is not null
+             and nullif($1->>'contact_id', '') is null and nullif($1->>'account_id', '') is null
+             and (nullif($1->>'from', '') is null or e.date >= ($1->>'from')::date)
+             and (nullif($1->>'to', '') is null or e.date <= ($1->>'to')::date)
+             and (nullif($1->>'tag_id', '') is null
+                  or exists (select 1 from public.fin_journal_tags jt where jt.entry_id = e.id and jt.tag_id = ($1->>'tag_id')::uuid))
+             and (nullif($1->>'category_id', '') is null
+                  or exists (select 1 from public.fin_journal_lines l where l.entry_id = e.id and l.account_id = ($1->>'category_id')::uuid))
+             and (coalesce($1->>'q', '') = '' or e.entry_no ilike '%' || ($1->>'q') || '%' or e.memo ilike '%' || ($1->>'q') || '%')
         )
         select jsonb_build_object(
                  'total', (select count(*) from f),
                  'sum', (select coalesce(sum(total), 0) from f where status <> 'void'),
                  'rows', coalesce((
                    -- Category (first line's account) and tags are looked up for the page only.
-                   select jsonb_agg(to_jsonb(x) || jsonb_build_object(
+                   select jsonb_agg(to_jsonb(x) || case when x.doc_type = 'journal' then jsonb_build_object(
+                            'category', '-Split-', 'category_id', null,
+                            'tags', coalesce((select jsonb_agg(t.name order by lower(t.name))
+                                                from public.fin_journal_tags jt join public.fin_tags t on t.id = jt.tag_id
+                                               where jt.entry_id = x.id), '[]'::jsonb))
+                          else jsonb_build_object(
                             'category', (select a.name from public.fin_document_lines l join public.fin_accounts a on a.id = l.account_id
                                           where l.document_id = x.id order by l.line_no limit 1),
                             'category_id', (select l.account_id from public.fin_document_lines l
                                              where l.document_id = x.id order by l.line_no limit 1),
                             'tags', coalesce((select jsonb_agg(t.name order by lower(t.name))
                                                 from public.fin_document_tags dt join public.fin_tags t on t.id = dt.tag_id
-                                               where dt.document_id = x.id), '[]'::jsonb)) order by x.date desc, x.doc_no desc)
+                                               where dt.document_id = x.id), '[]'::jsonb)) end
+                          order by x.date desc, x.doc_no desc)
                      from (select * from f order by date desc, doc_no desc
                             limit least(coalesce(nullif($1->>'limit', '')::int, 50), 500)
                            offset coalesce(nullif($1->>'offset', '')::int, 0)) x), '[]'::jsonb))"),

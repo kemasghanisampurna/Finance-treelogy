@@ -38,6 +38,8 @@ const { stats, list, tags, categories } = await batch<{ stats: DocumentStats; li
     op: "documents.list",
     args: {
       types: types.join(","), status: param(url, "status"), q: param(url, "q"), tag_id: param(url, "tag"), category_id: param(url, "category"),
+      // Jurnal's expense list includes the journal entries posted to expense accounts.
+      journals: variant === "expense" ? "1" : "",
       limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
     },
   },

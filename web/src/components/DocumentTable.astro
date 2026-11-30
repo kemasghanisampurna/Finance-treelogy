@@ -1,13 +1,14 @@
 ---
 import { DOC_META, docHref } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
-import type { DocumentListRow } from "@/lib/types";
+import type { ListRow } from "@/lib/types";
 
+import Badge from "./Badge.astro";
 import DocStatus from "./DocStatus.astro";
 import Money from "./Money.astro";
 
 interface Props {
-  rows: DocumentListRow[];
+  rows: ListRow[];
   /** Label of the contact column, e.g. "Pelanggan". */
   contactLabel?: string;
   /** Show due date and balance (invoices, bills) or the cash account (cash transactions). */
@@ -24,6 +25,10 @@ interface Props {
 const { rows, contactLabel = "Contact", mode = "receivable", showType = false, showCategory = false } = Astro.props;
 const showDue = Astro.props.showDue ?? true;
 const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ?? 0) > 0);
+// Journal entries in the expense list open as journal entries, labelled as Jurnal labels them.
+const hrefOf = (doc: ListRow) => (doc.doc_type === "journal" ? `/jurnal/${doc.id}` : docHref(doc.doc_type, doc.id));
+const numberOf = (doc: ListRow) =>
+  doc.doc_type === "journal" ? `${doc.source === "opening" ? "Opening balance" : "Journal entry"} #${doc.doc_no}` : doc.doc_no;
 ---
 
 <table class="tbl">
@@ -44,13 +49,13 @@ const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ??
   <tbody>
     {
       rows.map((doc) => (
-        <tr data-href={docHref(doc.doc_type, doc.id)} class={doc.status === "void" ? "text-muted-foreground" : undefined}>
+        <tr data-href={hrefOf(doc)} class={doc.status === "void" ? "text-muted-foreground" : undefined}>
           <td class="whitespace-nowrap">{formatDate(doc.date)}</td>
           <td>
-            <a href={docHref(doc.doc_type, doc.id)} class="rowlink font-mono text-xs">{doc.doc_no}</a>
+            <a href={hrefOf(doc)} class="rowlink font-mono text-xs">{numberOf(doc)}</a>
             {doc.reference || doc.memo ? <span class="block max-w-56 truncate text-xs text-muted-foreground">{doc.reference || doc.memo}</span> : null}
           </td>
-          {showType ? <td>{DOC_META[doc.doc_type].label}</td> : null}
+          {showType ? <td>{doc.doc_type === "journal" ? "Journal entry" : DOC_META[doc.doc_type].label}</td> : null}
           {showCategory ? <td class="max-w-56 truncate">{doc.category_id ? <a href={`/akun/${doc.category_id}`} class="rowlink" title={`Open account ${doc.category}`}>{doc.category}</a> : (doc.category ?? "–")}</td> : null}
           <td class="max-w-64 truncate">{doc.contact_name ?? "–"}</td>
           {mode === "receivable" ? (
@@ -58,7 +63,7 @@ const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ??
           ) : (
             <td class="max-w-56 truncate">{doc.doc_type === "transfer" ? `${doc.cash_account_name} → ${doc.to_account_name}` : (doc.cash_account_name ?? "–")}</td>
           )}
-          <td><DocStatus status={doc.status} dueDate={doc.due_date} /></td>
+          <td>{doc.status === "closed" ? <Badge tone="muted">Closed</Badge> : <DocStatus status={doc.status} dueDate={doc.due_date} />}</td>
           {mode === "receivable" ? <td class="right"><Money value={doc.status === "void" ? 0 : doc.balance_due} dash /></td> : null}
           <td class="right"><Money value={doc.total} /></td>
           {showTags ? (

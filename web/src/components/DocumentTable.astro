@@ -51,7 +51,7 @@ const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ??
             {doc.reference || doc.memo ? <span class="block max-w-56 truncate text-xs text-muted-foreground">{doc.reference || doc.memo}</span> : null}
           </td>
           {showType ? <td>{DOC_META[doc.doc_type].label}</td> : null}
-          {showCategory ? <td class="max-w-56 truncate">{doc.category ?? "–"}</td> : null}
+          {showCategory ? <td class="max-w-56 truncate">{doc.category_id ? <a href={`/akun/${doc.category_id}`} class="rowlink" title={`Open account ${doc.category}`}>{doc.category}</a> : (doc.category ?? "–")}</td> : null}
           <td class="max-w-64 truncate">{doc.contact_name ?? "–"}</td>
           {mode === "receivable" ? (
             showDue ? <td class="whitespace-nowrap">{doc.due_date ? formatDate(doc.due_date) : "–"}</td> : null

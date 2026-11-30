@@ -1,0 +1,173 @@
+---
+/**
+ * An expense, read the way Jurnal shows one: what it was paid from and the total
+ * first, then beneficiary, dates, number, payment method and tags, the expense
+ * lines with their accounts, the totals, memo, attachments and payments.
+ */
+import { ArrowUpRightIcon, PencilIcon, PrinterIcon } from "lucide-react";
+
+import Attachments from "@/islands/Attachments";
+import ConfirmButton from "@/islands/ConfirmButton";
+import PaymentDialog from "@/islands/PaymentDialog";
+import TagPicker from "@/islands/TagPicker";
+import { DOC_META, docHref } from "@/lib/constants";
+import { formatDate, formatDateTime, todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, DocumentDetail, Tag } from "@/lib/types";
+
+import Badge from "./Badge.astro";
+import DocStatus from "./DocStatus.astro";
+import Money from "./Money.astro";
+import PageHeader from "./PageHeader.astro";
+
+interface Props {
+  doc: DocumentDetail;
+  accounts: AccountOption[];
+  tags?: Tag[];
+}
+const { doc, accounts, tags = [] } = Astro.props;
+const me = Astro.locals.me;
+const meta = DOC_META.expense;
+const editable = canWrite(me.role) && doc.status !== "void";
+const locked = Boolean(me.lockDate) && doc.date <= me.lockDate!;
+const payLater = !doc.cash_account_id;
+const payable = editable && payLater && (doc.status === "open" || doc.status === "partial");
+const docTags = doc.tag_list ?? [];
+const fx = doc.currency && doc.currency !== "IDR" ? { currency: doc.currency, rate: doc.exchange_rate ?? 1, symbol: doc.currency_symbol } : null;
+const lineTax = doc.lines.reduce((s, l) => s + l.tax_amount, 0);
+const withheld = doc.withholding_amount ?? 0;
+const paid = Math.max(doc.total - doc.balance_due, 0);
+const cashAccount = accounts.find((a) => a.id === doc.cash_account_id);
+---
+
+<PageHeader title={`Expense #${doc.doc_no}`} back={{ href: meta.listHref, label: "Expenses" }}>
+  <span slot="title-extra" class="ml-3 align-middle"><DocStatus status={doc.status} dueDate={doc.due_date} /></span>
+  <Fragment slot="actions">
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Print</button>
+    {
+      editable && !locked ? (
+        <>
+          <a href={`${docHref("expense", doc.id)}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Edit</a>
+          <ConfirmButton client:idle op="document.void" args={{ id: doc.id }} label="Void" title={`Void expense ${doc.doc_no}?`}
+            description="Its journal entry is voided too, and this expense no longer counts in reports. The number stays on record as an audit trail."
+            confirmLabel="Yes, void" withReason success={`${doc.doc_no} voided.`} />
+        </>
+      ) : null
+    }
+    {payable ? <PaymentDialog client:idle direction="out" document={{ id: doc.id, doc_no: doc.doc_no, balance_due: doc.balance_due, contact_name: doc.contact_name, currency: doc.currency, exchange_rate: doc.exchange_rate, symbol: doc.currency_symbol }} accounts={accounts} today={todayISO()} /> : null}
+  </Fragment>
+</PageHeader>
+
+{
+  doc.status === "void" ? (
+    <p class="card mb-6 p-3 text-muted-foreground">Voided {formatDateTime(doc.voided_at)}{doc.void_reason ? ` · reason: ${doc.void_reason}` : ""}.</p>
+  ) : locked ? (
+    <p class="card mb-6 p-3 text-muted-foreground" data-print="hide">This expense falls in a locked period (through {formatDate(me.lockDate)}), so it cannot be edited.</p>
+  ) : null
+}
+
+<div class="space-y-6">
+  <section class="card overflow-hidden">
+    <!-- Paid from, and the total -->
+    <div class="flex flex-wrap items-start justify-between gap-6 bg-muted/40 p-5">
+      <div>
+        <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{payLater ? "Pay later" : "Pay from"}</p>
+        {cashAccount
+          ? <a href={`/akun/${cashAccount.id}`} class="mt-0.5 inline-flex items-center gap-1 text-lg font-semibold text-primary hover:underline">{cashAccount.name}<ArrowUpRightIcon className="size-4" aria-hidden="true" /></a>
+          : <p class="mt-0.5 text-lg font-semibold">{payLater ? "Recorded as a payable" : "–"}</p>}
+      </div>
+      <div class="text-right">
+        <p class="text-sm text-muted-foreground">Total amount</p>
+        <p class="num text-3xl font-semibold tracking-tight"><Money value={doc.total} prefix fx={fx} /></p>
+        {doc.journal ? <a href={`/jurnal/${doc.journal.id}`} class="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">View journal entry<ArrowUpRightIcon className="size-3.5" aria-hidden="true" /></a> : null}
+      </div>
+    </div>
+
+    <!-- Who, when, which number -->
+    <dl class="grid gap-x-8 gap-y-4 border-t p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2.5 [&_dd]:[overflow-wrap:anywhere]">
+        <dt class="text-muted-foreground">Beneficiary</dt>
+        <dd>{doc.contact_id ? <a href={`/kontak/${doc.contact_id}`} class="font-medium text-primary hover:underline">{doc.contact_name}</a> : "–"}</dd>
+        <dt class="text-muted-foreground">Billing address</dt><dd class="whitespace-pre-line">{doc.billing_address || doc.contact_address || "–"}</dd>
+      </div>
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2.5">
+        <dt class="text-muted-foreground">Transaction date</dt><dd>{formatDate(doc.date)}</dd>
+        {payLater && doc.due_date ? <><dt class="text-muted-foreground">Due date</dt><dd>{formatDate(doc.due_date)}</dd></> : null}
+        {payLater && doc.term_name ? <><dt class="text-muted-foreground">Term</dt><dd>{doc.term_name}</dd></> : null}
+        {fx ? <><dt class="text-muted-foreground">Currency</dt><dd>{fx.currency} · {fx.symbol} 1 = Rp {fx.rate.toLocaleString("id-ID")}</dd></> : null}
+      </div>
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-y-2.5 [&_dd]:[overflow-wrap:anywhere]">
+        <dt class="text-muted-foreground">Transaction no.</dt><dd class="font-medium">{doc.doc_no}</dd>
+        {doc.reference ? <><dt class="text-muted-foreground">Reference no.</dt><dd>{doc.reference}</dd></> : null}
+        <dt class="text-muted-foreground">Payment method</dt><dd>{doc.payment_method || "–"}</dd>
+        <dt class="pt-0.5 text-muted-foreground">Tags</dt>
+        <dd class="flex flex-wrap items-center gap-1.5">
+          {docTags.map((tag) => <span class="rounded-md bg-muted px-2 py-0.5">{tag.name}</span>)}
+          {docTags.length === 0 && !editable ? "–" : null}
+          {editable ? <TagPicker client:idle documentId={doc.id} selected={docTags} tags={tags} /> : null}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- Expense lines -->
+  <section class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="tbl min-w-[640px]">
+        <thead><tr><th>Expense account</th><th>Description</th>{lineTax ? <th>Tax</th> : null}<th class="right">Amount{fx ? ` (${fx.currency})` : " (IDR)"}</th></tr></thead>
+        <tbody>
+          {doc.lines.map((line) => (
+            <tr>
+              <td><a href={`/akun/${line.account_id}`} class="rowlink">{line.account_name}</a><span class="block font-mono text-xs text-muted-foreground">{line.account_code}</span></td>
+              <td class="text-muted-foreground">{line.description || "–"}</td>
+              {lineTax ? <td>{line.tax_name ?? "–"}</td> : null}
+              <td class="right font-medium"><Money value={line.amount} fx={fx} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Memo and totals -->
+  <section class="card grid gap-8 p-5 md:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+    <dl class="grid h-fit grid-cols-[6rem_minmax(0,1fr)] gap-y-3 text-sm [&_dd]:[overflow-wrap:anywhere]">
+      <dt class="text-muted-foreground">Memo</dt><dd class="whitespace-pre-line">{doc.memo || "–"}</dd>
+    </dl>
+    <dl class="space-y-2.5 text-sm">
+      <div class="flex justify-between gap-4 font-medium"><dt>Subtotal</dt><dd><Money value={doc.subtotal} prefix fx={fx} /></dd></div>
+      {lineTax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Tax{doc.price_includes_tax ? " (included)" : ""}</dt><dd><Money value={lineTax} prefix fx={fx} /></dd></div> : null}
+      <div class="flex justify-between gap-4 border-t border-dashed pt-2.5 font-semibold"><dt>Total</dt><dd><Money value={doc.total} prefix fx={fx} /></dd></div>
+      {withheld > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Withholding{doc.withholding_account_name ? <span class="block text-xs">{doc.withholding_account_name}</span> : null}</dt><dd>−<Money value={withheld} prefix fx={fx} /></dd></div> : null}
+      <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Payment paid</dt><dd><Money value={paid - withheld} prefix fx={fx} /></dd></div>
+      <div class="flex items-baseline justify-between gap-4 border-t border-dashed pt-2.5 text-lg font-semibold"><dt>Balance due</dt><dd class={doc.balance_due > 0 ? undefined : "text-positive"}><Money value={doc.status === "void" ? 0 : doc.balance_due} prefix fx={fx} /></dd></div>
+    </dl>
+  </section>
+
+  {
+    doc.payments.length ? (
+      <section class="card overflow-hidden">
+        <h2 class="border-b px-4 py-3 font-semibold">Payments</h2>
+        <table class="tbl">
+          <thead><tr><th>Date</th><th>Number</th><th>Pay from</th><th>Payment method</th><th>Status</th><th class="right">Amount</th></tr></thead>
+          <tbody>
+            {doc.payments.map((pm) => (
+              <tr class={pm.status === "void" ? "text-muted-foreground" : undefined}>
+                <td>{formatDate(pm.date)}</td><td class="font-medium">{pm.pay_no}</td><td>{pm.account_label ?? pm.account_name}</td>
+                <td>{pm.method || "–"}</td><td>{pm.status === "void" ? <Badge tone="muted">Void</Badge> : <Badge tone="positive">Paid</Badge>}</td>
+                <td class="right"><Money value={pm.amount} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    ) : null
+  }
+
+  <section class="card p-4">
+    <h2 class="mb-3 font-semibold">Attachments</h2>
+    <Attachments client:visible ownerType="document" ownerId={doc.id} initial={doc.attachments ?? []} writable={editable} />
+  </section>
+
+  <p class="text-sm text-muted-foreground">Last updated {formatDateTime(doc.updated_at)}{doc.created_by_name ? ` · created by ${doc.created_by_name}` : ""}</p>
+</div>

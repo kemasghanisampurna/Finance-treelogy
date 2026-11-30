@@ -7,7 +7,8 @@ import JournalLines from "@/components/JournalLines.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
 import ConfirmButton from "@/islands/ConfirmButton";
-import { UUID_RE, query } from "@/lib/api";
+import Attachments, { type Attachment } from "@/islands/Attachments";
+import { UUID_RE, batch } from "@/lib/api";
 import { DOC_META, JOURNAL_SOURCE, docHref } from "@/lib/constants";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { canAdmin, canWrite } from "@/lib/permissions";
@@ -16,7 +17,10 @@ import App from "@/layouts/App.astro";
 
 const { id } = Astro.params;
 if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
-const entry = await query<JournalEntry | null>(Astro.locals, "journal.get", { id });
+const { entry, attachments } = await batch<{ entry: JournalEntry | null; attachments: Attachment[] }>(Astro.locals, {
+  entry: { op: "journal.get", args: { id } },
+  attachments: { op: "attachments.list", args: { owner_type: "journal", owner_id: id } },
+});
 if (!entry) return Astro.rewrite("/404");
 const me = Astro.locals.me;
 const locked = Boolean(me.lockDate) && entry.date <= me.lockDate!;
@@ -66,5 +70,6 @@ const origin =
       />
     </Section>
     <Section title="Journal lines" flush><JournalLines entry={entry} bare /></Section>
+    <Section title="Attachments"><Attachments client:visible ownerType="journal" ownerId={entry.id} initial={attachments} writable={canWrite(me.role) && entry.status === "posted"} /></Section>
   </div>
 </App>

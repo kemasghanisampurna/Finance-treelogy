@@ -137,6 +137,7 @@ export type DocumentListRow = {
   to_account_name: string | null;
   /** Account of the first line (an expense's category). */
   category?: string | null;
+  category_id?: string | null;
   tags?: string[];
 };
 
@@ -229,6 +230,11 @@ export type DocumentDetail = Omit<DocumentListRow, "cash_account_name" | "to_acc
   deposit_account_id?: string | null;
   deposit_account_name?: string | null;
   payment_method?: string;
+  currency?: string;
+  exchange_rate?: number;
+  currency_symbol?: string | null;
+  fx_prices?: (number | null)[];
+  attachments?: { id: string; file_name: string; mime_type: string; size_bytes: number }[];
   lines: DocumentLine[];
   payments: {
     id: string; pay_no: string; date: string; status: "posted" | "void"; amount: number;

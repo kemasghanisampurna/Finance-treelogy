@@ -82,7 +82,7 @@ const margin = product.sell_price > 0 && product.effective_cost > 0 ? ((product.
                   <tr>
                     <td class="whitespace-nowrap">{formatDate(m.date)}</td>
                     <td>{SOURCE[m.source] ?? m.source}</td>
-                    <td class="max-w-md truncate">{m.entry_id ? <a href={`/jurnal/${m.entry_id}`} class="hover:underline">{m.note || "View journal entry"}</a> : m.note || "–"}</td>
+                    <td class="max-w-md truncate">{m.entry_id ? <a href={`/jurnal/${m.entry_id}`} class="rowlink">{m.note || "View journal entry"}</a> : m.note || "–"}</td>
                     <td class="right num">{m.qty > 0 ? "+" : ""}{formatQty(m.qty)}</td>
                     <td class="right"><Money value={m.value} parens /></td>
                   </tr>

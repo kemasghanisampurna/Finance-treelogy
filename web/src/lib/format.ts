@@ -230,3 +230,15 @@ export function first(value: string | string[] | undefined): string | undefined 
 export function describeRange(range: DateRange): string {
   return range.from === range.to ? formatDate(range.from) : `${formatDate(range.from)} – ${formatDate(range.to)}`;
 }
+
+const cents2 = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * An amount in a document's currency: "Rp 1.250.000" for rupiah, "(US)$ 12,50" for
+ * any other, always with cents, as Jurnal shows foreign amounts.
+ */
+export function formatMoney(value: unknown, currency = "IDR", symbol?: string | null): string {
+  if (!currency || currency === "IDR") return formatRupiah(value);
+  const n = toNumber(value);
+  return `${n < 0 ? "-" : ""}${symbol || currency} ${cents2.format(Math.abs(n))}`;
+}

@@ -1,5 +1,5 @@
 ---
-import { formatAmount, formatRupiah, toNumber } from "@/lib/format";
+import { formatAmount, formatMoney, formatRupiah, toNumber } from "@/lib/format";
 
 interface Props {
   value: unknown;
@@ -11,11 +11,15 @@ interface Props {
   dash?: boolean;
   tone?: "positive" | "negative" | "muted" | "default";
   class?: string;
+  /** A rupiah amount shown in a foreign document's currency: divided by its rate. */
+  fx?: { currency: string; rate: number; symbol?: string | null } | null;
 }
-const { value, prefix = false, parens = false, dash = false, tone = "default", class: className } = Astro.props;
-const n = toNumber(value);
+const { value, prefix = false, parens = false, dash = false, tone = "default", class: className, fx } = Astro.props;
+const foreign = fx && fx.currency !== "IDR" && fx.rate > 0;
+const n = foreign ? Math.round((toNumber(value) / fx!.rate) * 100) / 100 : toNumber(value);
 let text: string;
 if (dash && n === 0) text = "–";
+else if (foreign) text = prefix ? formatMoney(n, fx!.currency, fx!.symbol) : formatMoney(n, fx!.currency, fx!.symbol).replace(/^-?\S+ /, n < 0 ? "-" : "");
 else if (prefix) text = formatRupiah(n, { parens });
 else text = n < 0 ? (parens ? `(${formatAmount(-n)})` : `-${formatAmount(-n)}`) : formatAmount(n);
 const toneClass = { positive: "text-positive", negative: "text-negative", muted: "text-muted-foreground", default: "" }[tone];

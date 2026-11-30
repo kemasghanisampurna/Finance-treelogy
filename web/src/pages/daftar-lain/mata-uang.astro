@@ -1,0 +1,16 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import type { Currency } from "@/islands/DocumentForm";
+import CurrencyManager from "@/islands/CurrencyManager";
+import { query } from "@/lib/api";
+import { todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+const currencies = (await query<Currency[] | null>(Astro.locals, "currencies.list")) ?? [];
+---
+
+<App title="Currency list">
+  <PageHeader title="Currency list" description="Currencies transactions can be made in. Amounts are typed in the currency and booked in rupiah at the transaction's rate, which starts from the rate here." back={{ href: "/daftar-lain", label: "Other lists" }} />
+  <CurrencyManager client:load currencies={currencies} writable={canWrite(Astro.locals.me.role)} today={todayISO()} />
+</App>

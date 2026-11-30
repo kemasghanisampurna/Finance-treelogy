@@ -19,7 +19,7 @@ const { group, totalLabel, query = "" } = Astro.props;
     group.lines.length > 0 ? (
       group.lines.map((line) => (
         <tr>
-          <td class="pl-6!"><a href={`/akun/${line.id}${query}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{line.code}</span> {line.name}</a></td>
+          <td class="pl-6!"><a href={`/akun/${line.id}${query}`} class="rowlink"><span class="font-mono text-xs text-muted-foreground">{line.code}</span> {line.name}</a></td>
           <td class="right"><Money value={line.amount} parens /></td>
         </tr>
       ))

@@ -115,3 +115,39 @@ describe("Jurnal's transaction forms", () => {
     ]);
   });
 });
+
+describe("currencies, as Jurnal's", () => {
+  it("books a USD invoice in rupiah and the payment's exchange difference as realised", async () => {
+    const usdRate = await one<{ rate: string }>(db, "select rate::text from public.fin_currencies where code = 'USD'");
+    expect(Number(usdRate.rate)).toBe(18263);
+    const id = await rpc<string>(db, "fin_save_document", json({
+      doc_type: "sales_invoice", date: day(-5), contact_id: customer, currency: "USD", exchange_rate: 16_000,
+      lines: [{ account_id: await accountId(db, "41.01.01"), description: "Export", qty: 10, unit_price: 12.5 }],
+    }));
+    const d = await doc(id);
+    // USD 125 at 16,000 = Rp 2,000,000.
+    expect([d.currency, Number(d.exchange_rate), Number(d.total)]).toEqual(["USD", 16_000, 2_000_000]);
+    const line = await one<{ fx: string; price: string }>(db, "select fx_unit_price::text as fx, unit_price::text as price from public.fin_document_lines where document_id = $1", [id]);
+    expect([Number(line.fx), Number(line.price)]).toEqual([12.5, 200_000]);
+    // Paid USD 125 when the dollar is at 16,400: Rp 2,050,000 in, Rp 50,000 realised gain.
+    const before = await balance(db, "81.01.04");
+    await rpc(db, "fin_save_payment", json({
+      direction: "in", date: day(-1), cash_account_id: await accountId(db, "11.02.04"),
+      allocations: [{ document_id: id, fx_amount: 125, fx_rate: 16_400 }],
+    }));
+    const paid = await doc(id);
+    expect([paid.status, Number(paid.balance_due)]).toEqual(["paid", 0]);
+    expect(await balance(db, "81.01.04")).toBe(before - 50_000);
+  });
+
+  it("keeps attachments to five per transaction", async () => {
+    const owner = (await one<{ id: string }>(db, "select id from public.fin_documents limit 1")).id;
+    for (let i = 1; i <= 5; i++) {
+      await rpc(db, "fin_add_attachment", json({ owner_type: "document", owner_id: owner, path: `t/${i}.pdf`, file_name: `${i}.pdf`, mime_type: "application/pdf", size_bytes: 1000 }));
+    }
+    await expect(rpc(db, "fin_add_attachment", json({ owner_type: "document", owner_id: owner, path: "t/6.pdf", file_name: "6.pdf", size_bytes: 1000 })))
+      .rejects.toThrow(/at most 5/);
+    const one1 = (await one<{ id: string }>(db, "select id from public.fin_attachments where path = 't/1.pdf'")).id;
+    expect(await rpc(db, "fin_delete_attachment", one1)).toBe("t/1.pdf");
+  });
+});

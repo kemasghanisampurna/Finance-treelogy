@@ -34,7 +34,7 @@ const csvRows = [
       <tbody>
         {data.accounts.map((a) => (
           <tr>
-            <td><a href={`/akun/${a.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{a.code}</span> {a.name}</a></td>
+            <td><a href={`/akun/${a.account_id}`} class="rowlink"><span class="font-mono text-xs text-muted-foreground">{a.code}</span> {a.name}</a></td>
             <td class="right"><Money value={a.opening} parens /></td>
             <td class="right"><Money value={a.increase} dash /></td>
             <td class="right"><Money value={a.decrease} dash /></td>

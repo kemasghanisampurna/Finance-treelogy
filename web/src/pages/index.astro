@@ -165,7 +165,7 @@ const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice
             <tbody>
               {dash.channels.map((c) => (
                 <tr>
-                  <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(c.channel)}`} class="hover:underline">{c.name}</a></td>
+                  <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(c.channel)}`} class="rowlink">{c.name}</a></td>
                   <td class="right num">{formatAmount(c.orders)}</td>
                   <td class="right"><Money value={c.gross} /></td>
                   <td aria-hidden="true"><div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-chart-1" style={`width:${Math.max(2, (c.gross / channelMax) * 100)}%`} /></div></td>

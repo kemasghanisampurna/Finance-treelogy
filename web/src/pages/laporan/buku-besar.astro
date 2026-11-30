@@ -62,7 +62,7 @@ const csvRows = gl.accounts.flatMap((a) => {
             let running = a.opening;
             return (
               <tbody>
-                <tr class="bg-muted/40 font-medium"><td colspan="6"><a href={`/akun/${a.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{a.code}</span> {a.name}</a></td></tr>
+                <tr class="bg-muted/40 font-medium"><td colspan="6"><a href={`/akun/${a.account_id}`} class="rowlink"><span class="font-mono text-xs text-muted-foreground">{a.code}</span> {a.name}</a></td></tr>
                 <tr class="text-muted-foreground"><td>{formatDate(range.from)}</td><td /><td>Opening balance</td><td /><td /><td class="right"><Money value={sign(a) * a.opening} parens /></td></tr>
                 {a.lines.map((l) => {
                   running += l.debit - l.credit;

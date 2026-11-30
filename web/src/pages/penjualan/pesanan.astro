@@ -133,7 +133,7 @@ const tag = order.tag ?? channel?.name ?? null;
           <div class="flex justify-between gap-4 border-t border-dashed pt-3 text-xl font-semibold"><dt>Balance due</dt><dd><Money value={balanceDue} prefix /></dd></div>
         </dl>
       </div>
-      {order.updated_at ? <p class="mt-6 text-sm text-primary">Last booked on {formatDateTime(order.updated_at)}{posting?.entry_id ? <> · <a href={`/jurnal/${posting.entry_id}`} class="hover:underline">view journal entry</a></> : null}</p> : null}
+      {order.updated_at ? <p class="mt-6 text-sm text-primary">Last booked on {formatDateTime(order.updated_at)}{posting?.entry_id ? <> · <a href={`/jurnal/${posting.entry_id}`} class="rowlink">view journal entry</a></> : null}</p> : null}
     </Section>
 
     <Section flush>

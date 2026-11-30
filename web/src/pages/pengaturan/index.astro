@@ -140,7 +140,7 @@ const channelFields: Field[] = [
             {data.links.map((link) => (
               <tr>
                 <td><p class="font-medium">{link.label}</p><p class="text-xs text-muted-foreground">{link.hint}</p></td>
-                <td><a href={`/akun/${link.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{link.account_code}</span> {link.account_name}</a></td>
+                <td><a href={`/akun/${link.account_id}`} class="rowlink"><span class="font-mono text-xs text-muted-foreground">{link.account_code}</span> {link.account_name}</a></td>
                 <td class="right">{admin ? <RecordForm client:visible fields={[{ name: "account_id", label: "Account", type: "account", required: true, wide: true }]} initial={{ account_id: link.account_id }} fixed={{ key: link.key }} accounts={accounts} op="link.set" submitLabel="Save" success="Mapping updated." dialog={{ trigger: "Change", title: link.label, description: link.hint, triggerClass: "btn btn-ghost btn-sm" }} /> : null}</td>
               </tr>
             ))}

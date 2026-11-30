@@ -318,6 +318,33 @@ pub static OPS: &[Op] = &[
         select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'days', days, 'is_active', is_active)
                                   order by sort, days, name), '[]'::jsonb)
           from public.fin_terms"),
+    read("currencies.list", "
+        select coalesce(jsonb_agg(jsonb_build_object('code', code, 'name', name, 'symbol', symbol, 'rate', rate,
+                                                     'rate_date', rate_date, 'is_base', is_base, 'is_active', is_active)
+                                  order by sort, code), '[]'::jsonb)
+          from public.fin_currencies"),
+    write("currency.save", &[], "select to_jsonb(public.fin_save_currency($1))"),
+    // Attachments of one transaction; the files themselves go through /api/files.
+    read("attachments.list", "
+        select coalesce(jsonb_agg(jsonb_build_object('id', id, 'file_name', file_name, 'mime_type', mime_type,
+                                                     'size_bytes', size_bytes, 'created_at', created_at)
+                                  order by created_at), '[]'::jsonb)
+          from public.fin_attachments
+         where owner_type = $1->>'owner_type' and owner_id = ($1->>'owner_id')::uuid"),
+    // Jurnal's Attachments list: every file, with the transaction it belongs to.
+    read("attachments.all", "
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'id', a.id, 'file_name', a.file_name, 'mime_type', a.mime_type, 'size_bytes', a.size_bytes,
+                 'created_at', a.created_at, 'owner_type', a.owner_type, 'owner_id', a.owner_id,
+                 'doc_type', d.doc_type, 'label', coalesce(d.doc_no, e.entry_no, '')) order by a.created_at desc), '[]'::jsonb)
+          from public.fin_attachments a
+          left join public.fin_documents d on a.owner_type = 'document' and d.id = a.owner_id
+          left join public.fin_journal_entries e on a.owner_type = 'journal' and e.id = a.owner_id"),
+    read("attachment.get", "
+        select jsonb_build_object('path', path, 'file_name', file_name, 'mime_type', mime_type)
+          from public.fin_attachments where id = ($1->>'id')::uuid"),
+    write("attachment.add", &[], "select to_jsonb(public.fin_add_attachment($1))"),
+    write("attachment.remove", &[], "select to_jsonb(public.fin_delete_attachment(($1->>'id')::uuid))"),
     read("payment_methods.list", "
         select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'is_active', is_active)
                                   order by sort, name), '[]'::jsonb)
@@ -586,6 +613,8 @@ pub static OPS: &[Op] = &[
                    select jsonb_agg(to_jsonb(x) || jsonb_build_object(
                             'category', (select a.name from public.fin_document_lines l join public.fin_accounts a on a.id = l.account_id
                                           where l.document_id = x.id order by l.line_no limit 1),
+                            'category_id', (select l.account_id from public.fin_document_lines l
+                                             where l.document_id = x.id order by l.line_no limit 1),
                             'tags', coalesce((select jsonb_agg(t.name order by lower(t.name))
                                                 from public.fin_document_tags dt join public.fin_tags t on t.id = dt.tag_id
                                                where dt.document_id = x.id), '[]'::jsonb)) order by x.date desc, x.doc_no desc)
@@ -642,7 +671,13 @@ pub static OPS: &[Op] = &[
                  'withholding_account_name', (select a.code || ' ' || a.name from public.fin_accounts a where a.id = d.withholding_account_id),
                  'deposit_amount', d.deposit_amount, 'deposit_account_id', d.deposit_account_id,
                  'deposit_account_name', (select a.name from public.fin_accounts a where a.id = d.deposit_account_id),
-                 'payment_method', d.payment_method)
+                 'payment_method', d.payment_method, 'currency', d.currency, 'exchange_rate', d.exchange_rate,
+                 'currency_symbol', (select symbol from public.fin_currencies where code = d.currency),
+                 'fx_prices', coalesce((select jsonb_agg(l.fx_unit_price order by l.line_no) from public.fin_document_lines l
+                                         where l.document_id = d.id), '[]'::jsonb),
+                 'attachments', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'file_name', a.file_name,
+                                                   'mime_type', a.mime_type, 'size_bytes', a.size_bytes) order by a.created_at)
+                                            from public.fin_attachments a where a.owner_type = 'document' and a.owner_id = d.id), '[]'::jsonb))
           from public.fin_documents d
           left join public.fin_contacts c on c.id = d.contact_id
           left join public.fin_accounts ca on ca.id = d.cash_account_id

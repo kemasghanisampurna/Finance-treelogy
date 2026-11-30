@@ -13,6 +13,7 @@ import type { AccountOption, JournalEntry } from "@/lib/types";
 
 import { AccountSelect } from "./combobox";
 import { MoneyInput } from "./inputs";
+import Attachments, { PendingFiles, uploadFiles, type Attachment } from "./Attachments";
 import TagSelect, { type TagOption } from "./TagSelect";
 import { FormError, Spinner, type SubmitLike } from "./ui";
 
@@ -27,8 +28,8 @@ const blank = (): Line => ({ key: nextKey++, account_id: null, description: "", 
  * once debit equals credit, and says by how much it is off until then.
  */
 export default function JournalForm({
-  accounts, today, initial, tags = [],
-}: { accounts: AccountOption[]; today: string; initial?: JournalEntry; tags?: TagOption[] }) {
+  accounts, today, initial, tags = [], attachments = [],
+}: { accounts: AccountOption[]; today: string; initial?: JournalEntry; tags?: TagOption[]; attachments?: Attachment[] }) {
   const [entryNo, setEntryNo] = useState(initial?.entry_no ?? "");
   const [date, setDate] = useState(initial?.date ?? today);
   const [memo, setMemo] = useState(initial?.memo ?? "");
@@ -36,6 +37,7 @@ export default function JournalForm({
   const [lines, setLines] = useState<Line[]>(() =>
     initial ? initial.lines.map((l) => ({ key: nextKey++, account_id: l.account_id, description: l.description, debit: l.debit, credit: l.credit })) : [blank(), blank()],
   );
+  const [files, setFiles] = useState<File[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,6 +74,7 @@ export default function JournalForm({
       setPending(false);
       return;
     }
+    if (files.length) await uploadFiles("journal", result.data, files);
     toast.success(initial ? "Journal entry updated." : "Journal entry created.");
     await go(`/jurnal/${result.data}`);
   }
@@ -137,6 +140,10 @@ export default function JournalForm({
         <div className="space-y-1.5">
           <Label htmlFor="je-memo">Memo</Label>
           <Textarea id="je-memo" value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={300} rows={4} placeholder="What this entry is for, e.g. month-end accrual of salaries" />
+          <p className="pt-3 text-sm font-medium">Attachments</p>
+          {initial
+            ? <Attachments ownerType="journal" ownerId={initial.id} initial={attachments} writable />
+            : <PendingFiles files={files} onChange={setFiles} />}
         </div>
         <div className="card p-4" aria-live="polite">
           <dl className="space-y-2 text-sm">

@@ -11,9 +11,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { lineTotals, round } from "@/lib/calc";
 import { go, write } from "@/lib/client";
 import { CASH_CATEGORIES, DOC_META, docHref } from "@/lib/constants";
-import { addDays, formatRupiah } from "@/lib/format";
+import { addDays, formatMoney, formatRupiah } from "@/lib/format";
 import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOption, Tax } from "@/lib/types";
 
+import Attachments, { PendingFiles, uploadFiles } from "./Attachments";
 import { AccountSelect, ContactSelect, ProductSelect } from "./combobox";
 import { MoneyInput, NumberInput } from "./inputs";
 import TagSelect, { type TagOption } from "./TagSelect";
@@ -32,6 +33,7 @@ type Line = {
 };
 export type Term = { id: string; name: string; days: number; is_active: boolean };
 export type PaymentMethod = { id: string; name: string; is_active: boolean };
+export type Currency = { code: string; name: string; symbol: string; rate: number; rate_date: string; is_base: boolean; is_active: boolean };
 
 type Props = {
   type: DocType;
@@ -42,6 +44,7 @@ type Props = {
   terms?: Term[];
   paymentMethods?: PaymentMethod[];
   tags?: TagOption[];
+  currencies?: Currency[];
   /** Today on Bali time (UTC+8), from the server, so the default date never depends on the browser's clock. */
   today: string;
   /** The document being edited; absent when creating. */
@@ -76,7 +79,7 @@ function KindToggle({ value, onChange, label }: { value: "pct" | "amount"; onCha
  * database repeats on save.
  */
 export default function DocumentForm({
-  type, accounts, contacts, products, taxes, terms = [], paymentMethods = [], tags = [], today, initial, defaultCashAccountId,
+  type, accounts, contacts, products, taxes, terms = [], paymentMethods = [], tags = [], currencies = [], today, initial, defaultCashAccountId,
 }: Props) {
   const meta = DOC_META[type];
   const isSale = type === "sales_invoice";
@@ -90,6 +93,12 @@ export default function DocumentForm({
   const canWithhold = isInvoice || isExpense || type === "spend_money";
   const canDeposit = isInvoice;
 
+  // A foreign document's amounts are kept in rupiah; the form shows them in its currency.
+  const initRate = initial?.exchange_rate && initial.currency !== "IDR" ? initial.exchange_rate : 1;
+  const fx = (idr: number | undefined | null) => round((idr ?? 0) / initRate, 2);
+  const [currency, setCurrency] = useState(initial?.currency ?? "IDR");
+  const [rate, setRate] = useState(initRate);
+  const [files, setFiles] = useState<File[]>([]);
   const [date, setDate] = useState(initial?.date ?? today);
   const [termName, setTermName] = useState(initial?.term_name || (isSale ? "Net 14" : isInvoice ? "Net 30" : "Custom"));
   const [dueDate, setDueDate] = useState(initial?.due_date ?? addDays(today, isSale ? 14 : isInvoice ? 30 : 0));
@@ -101,32 +110,33 @@ export default function DocumentForm({
   const [shippingDate, setShippingDate] = useState(initial?.shipping_date ?? today);
   const [shipVia, setShipVia] = useState(initial?.ship_via ?? "");
   const [trackingNo, setTrackingNo] = useState(initial?.tracking_no ?? "");
-  const [shippingFee, setShippingFee] = useState(initial?.shipping_fee ?? 0);
+  const [shippingFee, setShippingFee] = useState(fx(initial?.shipping_fee));
   const [docNo, setDocNo] = useState(initial?.doc_no ?? "");
   const [payLater, setPayLater] = useState(isExpense && Boolean(initial) && !initial?.cash_account_id);
   const [paymentMethod, setPaymentMethod] = useState(initial?.payment_method ?? "");
   const [cashAccountId, setCashAccountId] = useState<string | null>(initial?.cash_account_id ?? defaultCashAccountId ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(initial?.to_account_id ?? null);
-  const [amount, setAmount] = useState(isTransfer ? (initial?.total ?? 0) : 0);
+  const [amount, setAmount] = useState(isTransfer ? fx(initial?.total) : 0);
   const [includesTax, setIncludesTax] = useState(initial?.price_includes_tax ?? false);
   const [reference, setReference] = useState(initial?.reference ?? "");
   const [message, setMessage] = useState(initial?.message ?? "");
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [tagIds, setTagIds] = useState<string[]>(() => (initial?.tag_list ?? []).map((t) => t.id));
   const [discountType, setDiscountType] = useState<"pct" | "amount">(initial?.discount_type ?? "pct");
-  const [discountValue, setDiscountValue] = useState(initial?.discount_value ?? 0);
+  const [discountValue, setDiscountValue] = useState(initial?.discount_type === "amount" ? fx(initial?.discount_value) : (initial?.discount_value ?? 0));
   const [withholding, setWithholding] = useState((initial?.withholding_amount ?? 0) > 0);
   const [whType, setWhType] = useState<"pct" | "amount">(initial?.withholding_type ?? "amount");
-  const [whValue, setWhValue] = useState(initial?.withholding_value ?? 0);
+  const [whValue, setWhValue] = useState(initial?.withholding_type === "pct" ? (initial?.withholding_value ?? 0) : fx(initial?.withholding_value));
   const [whAccountId, setWhAccountId] = useState<string | null>(initial?.withholding_account_id ?? null);
   const [deposit, setDeposit] = useState((initial?.deposit_amount ?? 0) > 0);
-  const [depositAmount, setDepositAmount] = useState(initial?.deposit_amount ?? 0);
+  const [depositAmount, setDepositAmount] = useState(fx(initial?.deposit_amount));
   const [depositAccountId, setDepositAccountId] = useState<string | null>(initial?.deposit_account_id ?? null);
   const [lines, setLines] = useState<Line[]>(() =>
     initial && initial.lines.length > 0
-      ? initial.lines.map((line) => ({
+      ? initial.lines.map((line, i) => ({
           key: nextKey++, product_id: line.product_id, account_id: line.account_id, description: line.description,
-          qty: line.qty, unit: line.unit ?? "", unit_price: line.unit_price, discount_pct: line.discount_pct, tax_id: line.tax_id,
+          qty: line.qty, unit: line.unit ?? "", discount_pct: line.discount_pct, tax_id: line.tax_id,
+          unit_price: initRate === 1 ? line.unit_price : (initial.fx_prices?.[i] ?? fx(line.unit_price)),
         }))
       : [blankLine(), blankLine()],
   );
@@ -159,6 +169,14 @@ export default function DocumentForm({
   const needsCash = isCash || isTransfer || (isExpense && !payLater);
   const showDue = isInvoice || (isExpense && payLater);
   const cashLabel = { receive_money: "Deposit to", spend_money: "Pay from", transfer: "Transfer from", expense: "Pay from" }[type as string] ?? "Cash/bank account";
+  const cur = currencies.find((c) => c.code === currency);
+  const symbol = cur?.symbol ?? currency;
+  const foreign = currency !== "IDR";
+  const money = (v: number) => formatMoney(v, currency, symbol);
+  function pickCurrency(code: string) {
+    setCurrency(code);
+    setRate(code === "IDR" ? 1 : (currencies.find((c) => c.code === code)?.rate ?? 1));
+  }
   const contactWord = isCash ? (type === "receive_money" ? "Payer" : "Payee") : meta.contactLabel;
 
   function patch(key: number, changes: Partial<Line>) {
@@ -203,7 +221,7 @@ export default function DocumentForm({
 
     setPending(true);
     const result = await write<string>("document.save", {
-      id: initial?.id, doc_type: type, doc_no: docNo.trim(), date,
+      id: initial?.id, doc_type: type, doc_no: docNo.trim(), date, currency, exchange_rate: foreign ? rate : 1,
       due_date: showDue ? dueDate : null, term_name: showDue ? termName : "",
       contact_id: contactId, email, billing_address: billingAddress,
       shipping: isSale && shipping, shipping_address: shippingAddress, shipping_date: shippingDate, ship_via: shipVia,
@@ -225,6 +243,7 @@ export default function DocumentForm({
       setPending(false);
       return;
     }
+    if (files.length) await uploadFiles("document", result.data, files);
     toast.success(`${meta.label} ${initial ? "updated" : "created"}.`);
     await go(docHref(type, result.data));
   }
@@ -281,7 +300,8 @@ export default function DocumentForm({
           </div>
           <div className="text-left lg:text-right">
             <p className="text-sm text-muted-foreground">Total</p>
-            <p className="num text-3xl font-semibold tracking-tight">{formatRupiah(t.total)}</p>
+            <p className="num text-3xl font-semibold tracking-tight">{money(t.total)}</p>
+            {foreign ? <p className="num text-xs text-muted-foreground">≈ {formatRupiah(t.total * rate)}</p> : null}
           </div>
         </div>
 
@@ -364,7 +384,24 @@ export default function DocumentForm({
       {isTransfer ? null : (
         <section className="card">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-            <h2 className="text-base font-medium">{productMode ? "Products" : isExpense ? "Expenses" : type === "receive_money" ? "Received for" : "Payment for"}</h2>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h2 className="text-base font-medium">{productMode ? "Products" : isExpense ? "Expenses" : type === "receive_money" ? "Received for" : "Payment for"}</h2>
+              {currencies.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Label htmlFor="doc-currency" className="sr-only">Currency</Label>
+                  <select id="doc-currency" className="field w-24" value={currency} onChange={(e) => pickCurrency(e.target.value)}>
+                    {currencies.filter((c) => c.is_active || c.code === currency).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                  </select>
+                  {foreign ? (
+                    <label className="flex items-center gap-1.5 text-muted-foreground">
+                      <span className="whitespace-nowrap">{symbol} 1 = Rp</span>
+                      <MoneyInput aria-label={`Exchange rate, rupiah per ${currency}`} className="w-28" value={rate} onChange={(v) => setRate(v || 1)} />
+                      <span className="text-xs whitespace-nowrap">rate of {cur?.rate_date ?? "today"}</span>
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
             {activeTaxes.length > 0 ? (
               <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                 <Switch checked={includesTax} onCheckedChange={setIncludesTax} />Price includes tax
@@ -421,7 +458,7 @@ export default function DocumentForm({
                       ) : null}
                       <td>
                         {productMode
-                          ? <p className="num pt-2 text-right font-medium">{formatRupiah(includesTax ? lt.gross : lt.amount).replace("Rp ", "")}</p>
+                          ? <p className="num pt-2 text-right font-medium">{money(includesTax ? lt.gross : lt.amount).replace(/^\S+ /, "")}</p>
                           : <MoneyInput aria-label={`Amount, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price, qty: 1 })} />}
                       </td>
                       <td>
@@ -455,13 +492,19 @@ export default function DocumentForm({
             <Label htmlFor="doc-memo">Memo</Label>
             <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} maxLength={500} placeholder="Internal note, also recorded in the journal" />
           </div>
+          <div className={field}>
+            <p className="text-sm font-medium">Attachments</p>
+            {initial
+              ? <Attachments ownerType="document" ownerId={initial.id} initial={initial.attachments ?? []} writable />
+              : <PendingFiles files={files} onChange={setFiles} />}
+          </div>
         </div>
 
         {isTransfer ? null : (
           <div className="card h-fit p-4">
             <dl className="space-y-2.5 text-sm">
-              <div className="flex justify-between gap-4 font-medium"><dt>Subtotal</dt><dd className="num">{formatRupiah(t.subtotal)}</dd></div>
-              {isSale && t.lineDiscount > 0 ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Discount per lines</dt><dd className="num">{formatRupiah(t.lineDiscount)}</dd></div> : null}
+              <div className="flex justify-between gap-4 font-medium"><dt>Subtotal</dt><dd className="num">{money(t.subtotal)}</dd></div>
+              {isSale && t.lineDiscount > 0 ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Discount per lines</dt><dd className="num">{money(t.lineDiscount)}</dd></div> : null}
               {isSale ? (
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">Discount</dt>
@@ -473,15 +516,15 @@ export default function DocumentForm({
                   </dd>
                 </div>
               ) : null}
-              {isSale && t.discount > 0 ? <div className="flex justify-between gap-4 text-muted-foreground"><dt>Discount amount</dt><dd className="num">−{formatRupiah(t.discount)}</dd></div> : null}
-              {t.tax > 0 ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Tax{includesTax ? " (included)" : ""}</dt><dd className="num">{formatRupiah(t.tax)}</dd></div> : null}
+              {isSale && t.discount > 0 ? <div className="flex justify-between gap-4 text-muted-foreground"><dt>Discount amount</dt><dd className="num">−{money(t.discount)}</dd></div> : null}
+              {t.tax > 0 ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Tax{includesTax ? " (included)" : ""}</dt><dd className="num">{money(t.tax)}</dd></div> : null}
               {isSale && shipping ? (
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">Shipping fee</dt>
                   <dd><MoneyInput aria-label="Shipping fee" className="w-32" value={shippingFee} onChange={setShippingFee} /></dd>
                 </div>
               ) : null}
-              <div className="flex justify-between gap-4 border-t border-dashed pt-2.5 text-base font-semibold"><dt>Total</dt><dd className="num">{formatRupiah(t.total)}</dd></div>
+              <div className="flex justify-between gap-4 border-t border-dashed pt-2.5 text-base font-semibold"><dt>Total</dt><dd className="num">{money(t.total)}</dd></div>
 
               {canWithhold ? (
                 <div className="space-y-2 pt-1">
@@ -493,7 +536,7 @@ export default function DocumentForm({
                         {whType === "pct"
                           ? <NumberInput aria-label="Withholding percent" className="w-20" value={whValue} max={100} onChange={setWhValue} />
                           : <MoneyInput aria-label="Withholding amount" className="flex-1" value={whValue} onChange={setWhValue} />}
-                        <span className="num ml-auto">−{formatRupiah(t.wh)}</span>
+                        <span className="num ml-auto">−{money(t.wh)}</span>
                       </div>
                       <AccountSelect aria-label="Withholding account" accounts={accounts} value={whAccountId} onChange={setWhAccountId} placeholder={isSale ? "Account, e.g. prepaid PPh 23" : "Account, e.g. PPh 23 payable"} />
                     </div>
@@ -507,7 +550,7 @@ export default function DocumentForm({
                     <div className="space-y-2 rounded-lg bg-muted/50 p-2.5">
                       <div className="flex items-center gap-2">
                         <MoneyInput aria-label="Deposit amount" className="flex-1" value={depositAmount} onChange={setDepositAmount} />
-                        <span className="num">−{formatRupiah(t.dep)}</span>
+                        <span className="num">−{money(t.dep)}</span>
                       </div>
                       <AccountSelect aria-label="Deposit account" accounts={accounts} categories={CASH_CATEGORIES} value={depositAccountId} onChange={setDepositAccountId} placeholder={isSale ? "Deposited to" : "Paid from"} />
                     </div>
@@ -516,7 +559,7 @@ export default function DocumentForm({
               ) : null}
               {isInvoice || t.wh > 0 ? (
                 <div className="flex items-baseline justify-between gap-4 border-t border-dashed pt-2.5 text-lg font-semibold">
-                  <dt>{isInvoice ? "Balance due" : "Paid"}</dt><dd className="num">{formatRupiah(isInvoice ? t.due : t.total - t.wh)}</dd>
+                  <dt>{isInvoice ? "Balance due" : "Paid"}</dt><dd className="num">{money(isInvoice ? t.due : t.total - t.wh)}</dd>
                 </div>
               ) : null}
             </dl>

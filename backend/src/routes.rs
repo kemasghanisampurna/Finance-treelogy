@@ -36,6 +36,9 @@ use crate::{
 /// Largest request body accepted, in bytes (2 MiB): a journal with hundreds of lines fits easily.
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 
+/// Largest attachment accepted, in bytes (10 MiB, as Jurnal).
+const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
+
 /// Longest a request may take before it is answered with a gateway timeout.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -86,6 +89,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/password", post(change_password))
         .route("/api/auth/recover", post(recover))
         .route("/api/auth/session", get(session_info))
+        .route(
+            "/api/files",
+            post(upload_file).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + 64 * 1024)),
+        )
+        .route("/api/files/{id}", get(download_file).delete(delete_file))
         .layer(middleware::from_fn_with_state(state.clone(), session_layer))
         .layer(middleware::from_fn(csrf_layer));
 
@@ -697,6 +705,188 @@ async fn ready(State(state): State<AppState>) -> Response {
         Ok(()) => "ready".into_response(),
         Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "database unreachable").into_response(),
     }
+}
+
+/// A file name made safe for a storage path: letters, digits, dot, dash, underscore.
+///
+/// # Arguments
+///
+/// * `name` - The name the browser sent.
+///
+/// # Returns
+///
+/// At most 100 safe characters, never empty.
+fn safe_file_name(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(100)
+        .collect();
+    if safe.trim_matches(['.', '_']).is_empty() {
+        "file".to_owned()
+    } else {
+        safe
+    }
+}
+
+/// `POST /api/files?owner_type=document&owner_id=<uuid>&name=<file name>`: attaches a
+/// file (the raw request body) to a transaction.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `query` - Owner and file name.
+/// * `headers` - The file's media type in `Content-Type`.
+/// * `body` - The file.
+///
+/// # Returns
+///
+/// The new attachment's id.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, for a missing owner or name, an empty or
+/// oversized file, a storage refusal, or a database rule (five files at most).
+async fn upload_file(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, AppError> {
+    let session = caller.require()?;
+    let owner_type = query.get("owner_type").map(String::as_str).unwrap_or_default();
+    let owner_id = query
+        .get("owner_id")
+        .and_then(|v| uuid::Uuid::parse_str(v).ok())
+        .ok_or_else(|| AppError::BadRequest("Which transaction is the file for?".to_owned()))?;
+    let name = query
+        .get("name")
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty())
+        .unwrap_or("file");
+    if body.is_empty() {
+        return Err(AppError::Rule("The file is empty.".to_owned()));
+    }
+    if body.len() > MAX_FILE_BYTES {
+        return Err(AppError::Rule("The file is larger than 10 MB.".to_owned()));
+    }
+    let mime = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_owned();
+    let path = format!(
+        "{owner_type}/{owner_id}/{}-{}",
+        uuid::Uuid::new_v4(),
+        safe_file_name(name)
+    );
+    let size = body.len();
+    state
+        .auth
+        .storage_upload(&session.access_token, &path, &mime, body)
+        .await?;
+    let op = find_op("attachment.add", true)?;
+    let args = json!({
+        "owner_type": owner_type, "owner_id": owner_id, "path": path,
+        "file_name": name, "mime_type": mime, "size_bytes": size,
+    });
+    match state.run(session, op, &args).await {
+        Ok(result) => Ok(json_response(result)),
+        Err(error) => {
+            // The record was refused (five already, or not a writer): drop the file too.
+            state.auth.storage_delete(&session.access_token, &path).await;
+            Err(error)
+        }
+    }
+}
+
+/// `GET /api/files/{id}`: the attachment itself, shown in the browser when it can be.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `id` - Attachment id.
+///
+/// # Returns
+///
+/// The file.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, for an unknown attachment, or when storage fails.
+async fn download_file(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<uuid::Uuid>,
+) -> Result<Response, AppError> {
+    let session = caller.require()?;
+    let found = state
+        .run(session, find_op("attachment.get", false)?, &json!({ "id": id }))
+        .await?;
+    let info: Value = serde_json::from_slice(&found).map_err(|_| AppError::Internal)?;
+    let path = info
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| AppError::BadRequest("Attachment not found.".to_owned()))?;
+    let name = info.get("file_name").and_then(Value::as_str).unwrap_or("file");
+    let mime = info
+        .get("mime_type")
+        .and_then(Value::as_str)
+        .unwrap_or("application/octet-stream");
+    let file = state.auth.storage_download(&session.access_token, path).await?;
+    let bytes = file.bytes().await.map_err(|_| AppError::AuthUpstream)?;
+    let mut response = Response::new(Body::from(bytes));
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(mime).unwrap_or(HeaderValue::from_static("application/octet-stream")),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    let disposition = format!("inline; filename=\"{}\"", safe_file_name(name));
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    Ok(response)
+}
+
+/// `DELETE /api/files/{id}`: removes an attachment and its file.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `caller` - Session resolved by [`session_layer`].
+/// * `id` - Attachment id.
+///
+/// # Returns
+///
+/// `{"ok": true}`.
+///
+/// # Errors
+///
+/// Returns [`AppError`] when not signed in, not a writer, or the attachment is unknown.
+async fn delete_file(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<uuid::Uuid>,
+) -> Result<Response, AppError> {
+    let session = caller.require()?;
+    let removed = state
+        .run(session, find_op("attachment.remove", true)?, &json!({ "id": id }))
+        .await?;
+    let path: Value = serde_json::from_slice(&removed).map_err(|_| AppError::Internal)?;
+    if let Some(path) = path.as_str() {
+        state.auth.storage_delete(&session.access_token, path).await;
+    }
+    Ok(json_response(Bytes::from_static(b"{\"ok\":true}")))
 }
 
 #[cfg(test)]

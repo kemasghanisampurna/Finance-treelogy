@@ -34,7 +34,7 @@ const { entry, bare = false } = Astro.props;
             {entry.lines.map((line) => (
               <tr>
                 <td class="whitespace-nowrap">
-                  <a href={`/akun/${line.account_id}`} class="hover:underline">
+                  <a href={`/akun/${line.account_id}`} class="rowlink">
                     <span class="font-mono text-xs text-muted-foreground">{line.code}</span> {line.name}
                   </a>
                 </td>

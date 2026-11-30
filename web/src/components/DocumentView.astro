@@ -19,6 +19,7 @@ import DocStatus from "./DocStatus.astro";
 import JournalLines from "./JournalLines.astro";
 import Money from "./Money.astro";
 import PageHeader from "./PageHeader.astro";
+import Attachments from "@/islands/Attachments";
 import Section from "./Section.astro";
 
 interface Props {
@@ -47,6 +48,7 @@ const details = [
   ...(doc.cash_account_name ? [{ label: isTransfer ? "From account" : doc.doc_type === "receive_money" ? "Deposit to" : "Paid from", value: doc.cash_account_name }] : []),
   ...(doc.to_account_name ? [{ label: "To account", value: doc.to_account_name }] : []),
   { label: "Reference no.", value: doc.reference },
+  ...(doc.currency && doc.currency !== "IDR" ? [{ label: "Currency", value: `${doc.currency} · ${doc.currency_symbol ?? doc.currency} 1 = Rp ${formatAmount(doc.exchange_rate ?? 1)}` }] : []),
   ...(doc.payment_method ? [{ label: "Payment method", value: doc.payment_method }] : []),
   ...(doc.term_name && doc.due_date ? [{ label: "Term", value: doc.term_name }] : []),
   ...(doc.billing_address ? [{ label: "Billing address", value: doc.billing_address }] : []),
@@ -82,7 +84,7 @@ const details = [
         <PaymentDialog
           client:idle
           direction={doc.doc_type === "sales_invoice" ? "in" : "out"}
-          document={{ id: doc.id, doc_no: doc.doc_no, balance_due: doc.balance_due, contact_name: doc.contact_name }}
+          document={{ id: doc.id, doc_no: doc.doc_no, balance_due: doc.balance_due, contact_name: doc.contact_name, currency: doc.currency, exchange_rate: doc.exchange_rate, symbol: doc.currency_symbol }}
           accounts={accounts}
           today={todayISO()}
         />
@@ -139,7 +141,7 @@ const details = [
             {doc.lines.map((line) => (
               <tr>
                 {hasProducts ? <td>{line.sku ? <><span class="font-mono text-xs text-muted-foreground">{line.sku}</span> {line.product_name}</> : "–"}</td> : null}
-                <td class="whitespace-nowrap"><a href={`/akun/${line.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{line.account_code}</span> {line.account_name}</a></td>
+                <td class="whitespace-nowrap"><a href={`/akun/${line.account_id}`} class="rowlink"><span class="font-mono text-xs text-muted-foreground">{line.account_code}</span> {line.account_name}</a></td>
                 <td class="text-muted-foreground">{line.description}</td>
                 {hasProducts ? <><td class="right num">{formatQty(line.qty)}</td><td class="right"><Money value={line.unit_price} /></td></> : null}
                 {hasDiscount ? <td class="right num">{line.discount_pct > 0 ? `${formatQty(line.discount_pct)}%` : "–"}</td> : null}
@@ -203,6 +205,10 @@ const details = [
       </Section>
     ) : null
   }
+
+  <Section title="Attachments">
+    <Attachments client:visible ownerType="document" ownerId={doc.id} initial={doc.attachments ?? []} writable={editable} />
+  </Section>
 
   <Section title="Journal entry" description="General ledger entries created automatically from this transaction" flush>
     <JournalLines entry={doc.journal} />

@@ -35,7 +35,7 @@ const csv = rows.map((a) => ({ kode: a.code, akun: a.name, kategori: a.category_
         {rows.map((a) => (
           <tr>
             <td class="font-mono text-xs">{a.code}</td>
-            <td><a href={`/akun/${a.account_id}${q}`} class="hover:underline">{a.name}</a></td>
+            <td><a href={`/akun/${a.account_id}${q}`} class="rowlink">{a.name}</a></td>
             <td class="right"><Money value={dr(a.opening)} dash /></td><td class="right"><Money value={cr(a.opening)} dash /></td>
             <td class="right"><Money value={a.debit} dash /></td><td class="right"><Money value={a.credit} dash /></td>
             <td class="right"><Money value={dr(a.closing)} dash /></td><td class="right"><Money value={cr(a.closing)} dash /></td>

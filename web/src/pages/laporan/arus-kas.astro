@@ -41,7 +41,7 @@ const csv = data.rows.map((r) => ({ aktivitas: sections.find((s) => s.key === r.
             {section.rows.length > 0 ? (
               section.rows.map((row) => (
                 <tr>
-                  <td class="pl-6!"><a href={`/akun/${row.account_id}${q}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{row.code}</span> {row.name}</a></td>
+                  <td class="pl-6!"><a href={`/akun/${row.account_id}${q}`} class="rowlink"><span class="font-mono text-xs text-muted-foreground">{row.code}</span> {row.name}</a></td>
                   <td class="right"><Money value={row.amount} parens /></td>
                 </tr>
               ))

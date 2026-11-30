@@ -40,6 +40,9 @@ const EXPIRY_LEEWAY_SECS: u64 = 15;
 /// tokens from turning the API into a load generator against the auth server.
 const KEY_REFETCH_FLOOR: Duration = Duration::from_secs(60);
 
+/// Private storage bucket holding transaction attachments.
+const ATTACHMENT_BUCKET: &str = "fin-attachments";
+
 /// A verified caller.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -138,6 +141,9 @@ pub struct Auth {
     /// Base URL of the auth API, `<project>/auth/v1`.
     base: String,
 
+    /// Base URL of the storage API, `<project>/storage/v1` (attachments).
+    storage_base: String,
+
     /// Publishable key sent as `apikey`.
     api_key: String,
 
@@ -183,6 +189,7 @@ impl Auth {
                 .build()?,
             issuer: base.clone(),
             base,
+            storage_base: format!("{}/storage/v1", config.supabase_url),
             api_key: config.supabase_publishable_key.clone(),
             secure_cookies: config.cookie_secure,
             keys: RwLock::new(KeySet {
@@ -544,6 +551,111 @@ impl Auth {
         .ok()
     }
 
+    /// Stores a file in the attachments bucket, as the signed-in user (storage
+    /// policies admit writers only).
+    ///
+    /// # Arguments
+    ///
+    /// * `access_token` - The caller's access token.
+    /// * `path` - Object path inside the bucket.
+    /// * `mime` - The file's media type.
+    /// * `body` - The file's bytes.
+    ///
+    /// # Returns
+    ///
+    /// Nothing on success.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Forbidden`] when storage refuses the caller and
+    /// [`AppError::AuthUpstream`] when it cannot be reached or fails.
+    pub async fn storage_upload(
+        &self,
+        access_token: &str,
+        path: &str,
+        mime: &str,
+        body: bytes::Bytes,
+    ) -> Result<(), AppError> {
+        let response = self
+            .http
+            .post(format!("{}/object/{ATTACHMENT_BUCKET}/{path}", self.storage_base))
+            .header("apikey", &self.api_key)
+            .header("content-type", mime)
+            .header("x-upsert", "false")
+            .bearer_auth(access_token)
+            .timeout(Duration::from_secs(60))
+            .body(body)
+            .send()
+            .await
+            .map_err(|_| AppError::AuthUpstream)?;
+        match response.status().as_u16() {
+            200..=299 => Ok(()),
+            401 | 403 => Err(AppError::Forbidden("You may not add attachments.".to_owned())),
+            413 => Err(AppError::Rule("The file is larger than 10 MB.".to_owned())),
+            415 => Err(AppError::Rule(
+                "Files can be Excel, Word, PDF, JPG, PNG, CSV or ZIP.".to_owned(),
+            )),
+            status => {
+                tracing::warn!(status, "attachment upload failed");
+                Err(AppError::AuthUpstream)
+            }
+        }
+    }
+
+    /// Fetches a stored attachment, as the signed-in user.
+    ///
+    /// # Arguments
+    ///
+    /// * `access_token` - The caller's access token.
+    /// * `path` - Object path inside the bucket.
+    ///
+    /// # Returns
+    ///
+    /// The storage response, whose body is the file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Forbidden`] when storage refuses the caller and
+    /// [`AppError::AuthUpstream`] otherwise.
+    pub async fn storage_download(&self, access_token: &str, path: &str) -> Result<reqwest::Response, AppError> {
+        let response = self
+            .http
+            .get(format!(
+                "{}/object/authenticated/{ATTACHMENT_BUCKET}/{path}",
+                self.storage_base
+            ))
+            .header("apikey", &self.api_key)
+            .bearer_auth(access_token)
+            .timeout(Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|_| AppError::AuthUpstream)?;
+        match response.status().as_u16() {
+            200..=299 => Ok(response),
+            400 | 401 | 403 | 404 => Err(AppError::Forbidden("The file cannot be opened.".to_owned())),
+            _ => Err(AppError::AuthUpstream),
+        }
+    }
+
+    /// Deletes a stored attachment. Best effort: the record is already gone.
+    ///
+    /// # Arguments
+    ///
+    /// * `access_token` - The caller's access token.
+    /// * `path` - Object path inside the bucket.
+    pub async fn storage_delete(&self, access_token: &str, path: &str) {
+        let result = self
+            .http
+            .delete(format!("{}/object/{ATTACHMENT_BUCKET}/{path}", self.storage_base))
+            .header("apikey", &self.api_key)
+            .bearer_auth(access_token)
+            .send()
+            .await;
+        if let Err(error) = result {
+            tracing::warn!(%error, "attachment file was not deleted");
+        }
+    }
+
     /// Writes the session cookies for a token pair onto a response.
     ///
     /// # Arguments
@@ -631,6 +743,7 @@ mod tests {
         Auth {
             http: reqwest::Client::new(),
             base: "https://example.test/auth/v1".to_owned(),
+            storage_base: "https://example.test/storage/v1".to_owned(),
             api_key: "key".to_owned(),
             issuer: "https://example.test/auth/v1".to_owned(),
             secure_cookies: secure,

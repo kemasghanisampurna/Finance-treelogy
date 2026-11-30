@@ -27,7 +27,7 @@ const margin = (r: { gross: number; cogs: number; tax: number }) => (r.gross - r
       <tbody>
         {rows.map((r) => (
           <tr>
-            <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(r.channel)}&dari=${range.from}&sampai=${range.to}`} class="hover:underline">{r.name}</a></td>
+            <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(r.channel)}&dari=${range.from}&sampai=${range.to}`} class="rowlink">{r.name}</a></td>
             <td class="right num">{formatAmount(r.orders)}</td>
             <td class="right"><Money value={r.gross} /></td>
             <td class="right"><Money value={r.cogs} dash /></td>

@@ -42,7 +42,7 @@ const rows = [
       {bs.equity.map((group) => <StatementGroup group={group} query={q} />)}
       <tbody>
         <tr><td class="pl-6!">Retained earnings from prior years</td><td class="right"><Money value={bs.priorEarnings} parens /></td></tr>
-        <tr><td class="pl-6!"><a href={`/laporan/laba-rugi?dari=${yearStart}&sampai=${date}`} class="hover:underline">Current year earnings</a> <span class="text-xs text-muted-foreground">since {formatDate(yearStart)}</span></td><td class="right"><Money value={bs.currentEarnings} parens /></td></tr>
+        <tr><td class="pl-6!"><a href={`/laporan/laba-rugi?dari=${yearStart}&sampai=${date}`} class="rowlink">Current year earnings</a> <span class="text-xs text-muted-foreground">since {formatDate(yearStart)}</span></td><td class="right"><Money value={bs.currentEarnings} parens /></td></tr>
         <tr class="font-semibold"><td>Total equity</td><td class="right"><Money value={bs.totalEquity} parens /></td></tr>
       </tbody>
       <tfoot><tr class="text-base"><td>Total liabilities and equity</td><td class="right"><Money value={bs.totalLiabilities + bs.totalEquity} parens prefix /></td></tr></tfoot>

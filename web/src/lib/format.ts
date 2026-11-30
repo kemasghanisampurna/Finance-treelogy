@@ -4,7 +4,7 @@
  * Everything is pure and safe to import from Server and Client Components.
  */
 
-export const TIME_ZONE = "Asia/Jakarta";
+export const TIME_ZONE = "Asia/Makassar";
 
 const rupiahWhole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const rupiahCents = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -83,7 +83,7 @@ export function parseAmount(input: string): number {
 
 /* ------------------------------------------------------------------ dates */
 
-/** Today in Jakarta as YYYY-MM-DD. */
+/** Today on Bali time (UTC+8, the clock the omnichannel system dates orders on) as YYYY-MM-DD. */
 export function todayISO(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
 }
@@ -166,7 +166,7 @@ export function formatMonthShort(value: string): string {
   return sep(monthShort.format(utc(value)));
 }
 
-/** "27 Nov 2026, 15:02" from a timestamp, shown in Jakarta time. */
+/** "27 Nov 2026, 15:02" from a timestamp, shown on Bali time (UTC+8). */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "–";
   return sep(dateTime.format(new Date(value)));

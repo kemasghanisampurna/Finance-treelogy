@@ -288,14 +288,14 @@ pub static OPS: &[Op] = &[
                  'is_active', b.is_active, 'balance', b.closing,
                  'statement_balance', r.statement_balance, 'statement_date', r.statement_date)
                  order by b.sort, b.code), '[]'::jsonb)
-          from public.fin_account_balances(null, (now() at time zone 'Asia/Jakarta')::date) b
+          from public.fin_account_balances(null, (now() at time zone 'Asia/Makassar')::date) b
           left join lateral (
             select x.statement_balance, x.statement_date from public.fin_reconciliations x
              where x.account_id = b.account_id order by x.statement_date desc limit 1) r on true
          where b.category in ('cash_bank', 'credit_card')"),
     // What falls due in the next 30 days (overdue included), for the cash & bank cards.
     read("cash.outlook", "
-        with t as (select (now() at time zone 'Asia/Jakarta')::date as today)
+        with t as (select (now() at time zone 'Asia/Makassar')::date as today)
         select jsonb_build_object(
                  'receivable_count', count(d.id) filter (where d.doc_type = 'sales_invoice'),
                  'receivable', coalesce(sum(d.balance_due) filter (where d.doc_type = 'sales_invoice'), 0),
@@ -551,7 +551,7 @@ pub static OPS: &[Op] = &[
              and case coalesce($1->>'status', '')
                    when '' then true
                    when 'unpaid' then d.status in ('open', 'partial')
-                   when 'overdue' then d.status in ('open', 'partial') and d.due_date < (now() at time zone 'Asia/Jakarta')::date
+                   when 'overdue' then d.status in ('open', 'partial') and d.due_date < (now() at time zone 'Asia/Makassar')::date
                    else d.status = $1->>'status' end
              and (nullif($1->>'from', '') is null or d.date >= ($1->>'from')::date)
              and (nullif($1->>'to', '') is null or d.date <= ($1->>'to')::date)

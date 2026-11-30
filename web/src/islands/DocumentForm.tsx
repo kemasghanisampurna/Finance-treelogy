@@ -34,7 +34,7 @@ type Props = {
   contacts: ContactOption[];
   products: ProductOption[];
   taxes: Tax[];
-  /** Today in Jakarta, from the server, so the default date never depends on the browser's clock. */
+  /** Today on Bali time (UTC+8), from the server, so the default date never depends on the browser's clock. */
   today: string;
   /** The document being edited; absent when creating. */
   initial?: DocumentDetail;

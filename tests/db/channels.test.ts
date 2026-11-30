@@ -4,9 +4,9 @@ import { accountId, asUser, balance, createDb, createMember, one, putOrder, rows
 let db: Db;
 
 function day(offset: number): string {
-  return new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+  return new Date(Date.now() + 8 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 }
-/** Noon in Jakarta on that day. */
+/** Early afternoon (13:00 UTC+8) on that day. */
 const at = (offset: number) => `${day(offset)}T05:00:00Z`;
 const json = (value: unknown) => JSON.stringify(value);
 

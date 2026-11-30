@@ -33,7 +33,7 @@ if (userId) {
 }
 
 // A month of sample sales so every screen has something to show.
-const day = (offset) => new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const day = (offset) => new Date(Date.now() + 8 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 await db.query(`select public.fin_save_settings($1)`, [JSON.stringify({ books_start_date: day(-45) })]);
 await db.exec(`
   update public.fin_products set unit_cost = 95000,  sell_price = 565000  where sku = 'OMC-90-001';

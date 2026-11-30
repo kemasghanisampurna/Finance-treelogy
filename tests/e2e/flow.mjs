@@ -24,7 +24,7 @@ const w = (op, args) => call("x", op, args);
 const q = (op, args) => call("q", op, args);
 function ok(label, cond, extra = "") { if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${label}${extra ? "  " + extra : ""}`); }
 async function page(path) { const r = await fetch(A + path, { headers: { cookie: jar }, redirect: "manual" }); const t = await r.text(); ok(`page ${path}`, r.status === 200 && !t.includes("Halaman tidak dapat dimuat"), `[${r.status}]`); return t; }
-const day = (o) => new Date(Date.now() + 7 * 3600_000 + o * 86_400_000).toISOString().slice(0, 10);
+const day = (o) => new Date(Date.now() + 8 * 3600_000 + o * 86_400_000).toISOString().slice(0, 10);
 
 const accounts = (await q("accounts.options")).body;
 const acc = (code) => accounts.find((a) => a.code === code).id;
@@ -136,7 +136,7 @@ ok("write through read route refused", badRoute.status === 400);
 console.log(fails === 0 ? "\nALL OK" : `\n${fails} FAILED`);
 // ---- destructive actions really happen (and are refused when they must be)
 {
-  const day2 = (o) => new Date(Date.now() + 7 * 3600_000 + o * 86_400_000).toISOString().slice(0, 10);
+  const day2 = (o) => new Date(Date.now() + 8 * 3600_000 + o * 86_400_000).toISOString().slice(0, 10);
   const acc2 = (code) => accounts.find((a) => a.code === code).id;
   const s = (await q("settings.get")).body;
   ok("reopen really cleared the lock", s.lock_date === null, String(s.lock_date));

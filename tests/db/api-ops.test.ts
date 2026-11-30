@@ -27,7 +27,7 @@ const json = (value: unknown) => JSON.stringify(value);
 
 /** ISO date n days from today in the business time zone (negative = past). */
 function day(offset: number): string {
-  return new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+  return new Date(Date.now() + 8 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** One fin__api call exactly as the backend makes it: session user fin_app, verified claims. */
@@ -374,3 +374,20 @@ describe("the books are set up as in Mekari Jurnal", () => {
 async function rows_(sql: string) {
   return (await db.query(sql)).rows;
 }
+
+describe("one clock, UTC+8, as the omnichannel invoices", () => {
+  it("dates an order placed at 23:30 WIB on the next day, as its invoice is", async () => {
+    // 16:30 UTC = 23:30 WIB = 00:30 the next day in UTC+8 (Bali, and the marketplaces' seller centres).
+    const placed = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    await putOrder(db, {
+      channel: "shopee", id: "SP-LATE-NIGHT", createdAt: `${placed}T16:30:00Z`, stage: "completed",
+      buyer: "pembeli malam", lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 525_000 }],
+    });
+    await db.exec("update public.orders set updated_at = updated_at - interval '1 hour' where id = 'SP-LATE-NIGHT'");
+    await rpc(db, "fin_sync_channel_sales", 500);
+    const posting = await one<{ order_date: string }>(db,
+      "select order_date::text from public.fin_order_postings where order_id = 'SP-LATE-NIGHT'");
+    const next = new Date(Date.parse(`${placed}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    expect(posting.order_date).toBe(next);
+  });
+});

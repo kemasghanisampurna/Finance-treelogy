@@ -5,7 +5,7 @@ let db: Db;
 
 /** ISO date n days from today in the business time zone (negative = past). */
 function day(offset: number): string {
-  const now = new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000);
+  const now = new Date(Date.now() + 8 * 3600_000 + offset * 86_400_000);
   return now.toISOString().slice(0, 10);
 }
 

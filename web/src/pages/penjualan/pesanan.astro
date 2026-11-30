@@ -15,10 +15,11 @@ import App from "@/layouts/App.astro";
 
 type Line = { line_no: number; sku: string | null; raw_sku: string; name: string; product_name: string | null; unit: string | null; qty: number; unit_price: number; unit_discount: number; product_id: string | null };
 type Posting = { state: "posted" | "reversed"; entry_id: string | null; order_date: string; gross: number; shipping: number; tax: number; cogs: number; settlement_id: string | null };
+type Payment = { kind: "deposit" | "payout"; date: string; number: string | null; settlement_id?: string; entry_id: string | null; deposit_to: string; deposit_code: string; status: string; amount: number };
 type Order = {
   channel: string; id: string; created_at: string; stage: string; status: string; total: number; buyer: string;
   channel_key: string; code: string; tag: string | null; email: string | null; phone: string | null; bill_to: string | null; ship_to: string | null;
-  note: string | null; open: boolean; shipping: number; tracking: string; carrier: string; posting: Posting | null; lines: Line[];
+  note: string | null; memo: string; updated_at: string | null; payments: Payment[]; open: boolean; shipping: number; tracking: string; carrier: string; posting: Posting | null; lines: Line[];
 };
 
 const channelParam = param(Astro.url, "kanal");
@@ -116,33 +117,56 @@ const tag = order.tag ?? channel?.name ?? null;
         </tbody>
       </table>
       <p class="px-4 pb-3 text-sm text-muted-foreground">Showing {order.lines.length} of {order.lines.length} {order.lines.length === 1 ? "product" : "products"}</p>
-      <dl slot="footer" class="ml-auto w-full max-w-xs space-y-1.5 border-t p-4 sm:border-t-0">
-        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Subtotal</dt><dd><Money value={subtotal} prefix /></dd></div>
-        {order.shipping > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Shipping</dt><dd><Money value={order.shipping} prefix /></dd></div> : null}
-        {posting?.tax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Of which VAT</dt><dd><Money value={posting.tax} prefix /></dd></div> : null}
-        <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={total} prefix /></dd></div>
-        {total - balanceDue > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Paid</dt><dd><Money value={total - balanceDue} prefix /></dd></div> : null}
-        <div class="flex justify-between gap-4"><dt class="font-medium">Balance due</dt><dd class="font-medium"><Money value={balanceDue} prefix /></dd></div>
-      </dl>
     </Section>
 
-    <Section title="Bookkeeping">
-      <ul class="space-y-1.5">
-        <li>
-          {posting?.entry_id ? (
-            <>Sales journal entry: <a href={`/jurnal/${posting.entry_id}`} class="rowlink">view journal entry</a>{posting.state === "reversed" ? " (reversed because the order was cancelled)" : ""}</>
-          ) : (
-            "Not posted: orders are posted once they are paid and dated on or after the books start date."
-          )}
-        </li>
-        <li>
-          {posting?.settlement_id ? (
-            <>Funds from {channel?.name ?? "the channel"} have been paid out: <a href={`/penjualan/pencairan/${posting.settlement_id}`} class="rowlink">view payout</a></>
-          ) : posting?.state === "posted" ? (
-            `Funds are still held by ${channel?.name ?? "the channel"} until a payout is recorded.`
-          ) : null}
-        </li>
-      </ul>
+    <Section>
+      <div class="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
+        <dl class="grid h-fit grid-cols-[8rem_minmax(0,1fr)] gap-x-4 text-sm [&_dd]:[overflow-wrap:anywhere]">
+          <dt class="text-muted-foreground">Memo</dt><dd class="whitespace-pre-line">{order.memo || "–"}</dd>
+        </dl>
+        <dl class="space-y-3 text-sm">
+          <div class="flex justify-between gap-4 font-semibold"><dt>Subtotal</dt><dd><Money value={subtotal} prefix /></dd></div>
+          {order.shipping > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Shipping fee</dt><dd><Money value={order.shipping} prefix /></dd></div> : null}
+          {posting?.tax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Of which VAT</dt><dd><Money value={posting.tax} prefix /></dd></div> : null}
+          <div class="flex justify-between gap-4 border-t border-dashed pt-3 font-semibold"><dt>Total</dt><dd><Money value={total} prefix /></dd></div>
+          <div class="flex justify-between gap-4 font-semibold"><dt>Payment paid</dt><dd><Money value={total - balanceDue} prefix /></dd></div>
+          <div class="flex justify-between gap-4 border-t border-dashed pt-3 text-xl font-semibold"><dt>Balance due</dt><dd><Money value={balanceDue} prefix /></dd></div>
+        </dl>
+      </div>
+      {order.updated_at ? <p class="mt-6 text-sm text-primary">Last booked on {formatDateTime(order.updated_at)}{posting?.entry_id ? <> · <a href={`/jurnal/${posting.entry_id}`} class="hover:underline">view journal entry</a></> : null}</p> : null}
+    </Section>
+
+    <Section flush>
+      <div class="border-b px-4"><span class="inline-block border-b-2 border-primary px-2 py-3 text-sm font-medium text-primary">Payment</span></div>
+      {order.payments.length ? (
+        <table class="tbl">
+          <thead><tr><th>Date</th><th>Number</th><th>Deposit to</th><th>Payment method</th><th>Payment status</th><th class="right">Amount</th></tr></thead>
+          <tbody>
+            {order.payments.map((pm) => {
+              const href = pm.kind === "payout" && pm.settlement_id ? `/penjualan/pencairan/${pm.settlement_id}` : pm.entry_id ? `/jurnal/${pm.entry_id}` : null;
+              return (
+                <tr data-href={href ?? undefined}>
+                  <td class="whitespace-nowrap">{formatDate(pm.date)}</td>
+                  <td>
+                    {href ? <a href={href} class="rowlink">{pm.kind === "payout" ? `Payout ${pm.number}` : "Receive payment"}</a> : "Receive payment"}
+                    <span class="block text-xs text-muted-foreground">Order {order.id}</span>
+                  </td>
+                  <td>{pm.deposit_to}</td>
+                  <td>{pm.kind === "payout" ? "Transfer" : "–"}</td>
+                  <td><Badge tone="positive">Paid</Badge></td>
+                  <td class="right"><Money value={pm.amount} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <p class="p-4 text-sm text-muted-foreground">{
+          !posting ? "Not booked: orders are booked once they are paid and dated on or after the books start date."
+          : posting.state === "reversed" ? "Void: the order was cancelled or returned, so its booking was reversed."
+          : `No payment yet: ${channel?.name ?? "the channel"} pays this invoice when its payout is recorded.`
+        }</p>
+      )}
     </Section>
   </div>
 </App>

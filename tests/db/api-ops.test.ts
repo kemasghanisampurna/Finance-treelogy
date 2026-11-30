@@ -426,5 +426,10 @@ describe("channel orders read as Jurnal's invoices", () => {
     const order = await rpc<{ open: boolean; code: string; tag: string | null }>(db, "fin_channel_order", "manual", "CS-INV-1");
     expect(order.open).toBe(true);
     expect(order.code).toBe("CS-INV-1");
+    expect((order as unknown as { payments: unknown[] }).payments).toEqual([]);
+    const sale = await rpc<{ memo: string; payments: { kind: string; deposit_code: string; amount: number }[] }>(
+      db, "fin_channel_order", "shopee", "SP-INV-1");
+    expect(sale.memo).toBe("Shopee SP-SP-INV-1");
+    expect(sale.payments.map((pm) => [pm.kind, pm.deposit_code, Number(pm.amount)])).toEqual([["deposit", "11.00.11", 525_000]]);
   });
 });

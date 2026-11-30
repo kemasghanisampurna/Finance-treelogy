@@ -58,8 +58,8 @@ const tag = order.tag ?? channel?.name ?? null;
 
   <div class="space-y-6">
     <Section>
-      <div class="grid gap-6 md:grid-cols-[1fr_auto]">
-        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_1fr_8rem_1fr]">
+      <div class="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto]">
+        <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)_8rem_minmax(0,1fr)] [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]">
           <dt class="text-muted-foreground">Customer</dt><dd class="font-medium">{order.buyer || "–"}</dd>
           <dt class="text-muted-foreground">Email</dt><dd>{order.email ?? "–"}</dd>
         </dl>
@@ -69,12 +69,12 @@ const tag = order.tag ?? channel?.name ?? null;
         </div>
       </div>
       <hr class="my-5 border-dashed" />
-      <div class="grid gap-6 text-sm lg:grid-cols-3">
-        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
+      <div class="grid gap-6 text-sm lg:grid-cols-3 [&>*]:min-w-0">
+        <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]">
           <dt class="text-muted-foreground">Billing address</dt><dd class="whitespace-pre-line">{order.bill_to ?? "–"}</dd>
           <dt class="text-muted-foreground">Shipping address</dt><dd class="whitespace-pre-line">{order.ship_to ?? "–"}</dd>
         </dl>
-        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
+        <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]">
           <dt class="text-muted-foreground">Transaction date</dt><dd>{formatDate(date)}</dd>
           <dt class="text-muted-foreground">Due date</dt><dd>{due ? formatDate(due) : "–"}</dd>
           <dt class="text-muted-foreground">Term</dt><dd>{channel ? `Net ${channel.term_days}` : "–"}</dd>
@@ -82,7 +82,7 @@ const tag = order.tag ?? channel?.name ?? null;
           <dt class="text-muted-foreground">Ship via</dt><dd>{order.carrier || "–"}</dd>
           <dt class="text-muted-foreground">Tracking no.</dt><dd class="break-all">{order.tracking || "–"}</dd>
         </dl>
-        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
+        <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]">
           <dt class="text-muted-foreground">Transaction no.</dt><dd>Order {order.id}</dd>
           <dt class="text-muted-foreground">Reference no.</dt><dd>{order.code}</dd>
           <dt class="text-muted-foreground">Channel</dt><dd>{channel?.name ?? order.channel}</dd>

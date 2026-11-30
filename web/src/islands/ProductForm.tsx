@@ -18,6 +18,7 @@ type Initial = {
   id: string; sku: string; name: string; kind: "goods" | "service" | "bundle"; unit: string; sell_price: number; buy_price: number;
   unit_cost: number; track_inventory: boolean; sales_account_id: string | null; cogs_account_id: string | null;
   inventory_account_id: string | null; is_active: boolean; components: { component_id: string; qty: number }[];
+  category?: string; min_stock?: number;
 };
 type Component = { key: number; component_id: string | null; qty: number };
 let nextKey = 1;
@@ -27,6 +28,8 @@ export default function ProductForm({ accounts, products, initial }: { accounts:
   const [name, setName] = useState(initial?.name ?? "");
   const [kind, setKind] = useState<Initial["kind"]>(initial?.kind ?? "goods");
   const [unit, setUnit] = useState(initial?.unit ?? "pcs");
+  const [category, setCategory] = useState(initial?.category ?? "");
+  const [minStock, setMinStock] = useState(initial?.min_stock ?? 0);
   const [sellPrice, setSellPrice] = useState(initial?.sell_price ?? 0);
   const [buyPrice, setBuyPrice] = useState(initial?.buy_price ?? 0);
   const [unitCost, setUnitCost] = useState(initial?.unit_cost ?? 0);
@@ -49,7 +52,8 @@ export default function ProductForm({ accounts, products, initial }: { accounts:
     if (kind === "bundle" && components.filter((c) => c.component_id).length === 0) return setError("Bundel memerlukan minimal satu komponen.");
     setPending(true);
     const result = await write<string>("product.save", {
-      id: initial?.id, sku: sku.trim(), name: name.trim(), kind, unit, sell_price: sellPrice, buy_price: buyPrice,
+      id: initial?.id, sku: sku.trim(), name: name.trim(), kind, unit, category: category.trim(), min_stock: kind === "goods" ? minStock : 0,
+      sell_price: sellPrice, buy_price: buyPrice,
       unit_cost: kind === "goods" ? unitCost : 0, track_inventory: track, is_active: active,
       sales_account_id: salesAccount, cogs_account_id: cogsAccount, inventory_account_id: inventoryAccount,
       components: kind === "bundle" ? components.filter((c) => c.component_id) : [],
@@ -95,6 +99,14 @@ export default function ProductForm({ accounts, products, initial }: { accounts:
           </>
         ) : null}
         <div className="space-y-1.5"><Label htmlFor="pr-unit">Satuan</Label><Input id="pr-unit" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={20} /></div>
+        <div className="space-y-1.5"><Label htmlFor="pr-category">Kategori</Label><Input id="pr-category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} placeholder="mis. Kapsul, Minyak, Bubuk" /></div>
+        {kind === "goods" ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="pr-min">Stok minimum</Label>
+            <NumberInput id="pr-min" value={minStock} onChange={setMinStock} />
+            <p className="text-xs text-muted-foreground">Di bawah ini produk dihitung sebagai stok menipis.</p>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 md:col-span-2 xl:col-span-4">
           {kind === "goods" ? (
             <span className="flex items-center gap-2.5"><Switch id="pr-track" checked={track} onCheckedChange={setTrack} /><Label htmlFor="pr-track" className="font-normal">Lacak stok dan nilai persediaan</Label></span>

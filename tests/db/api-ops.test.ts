@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { accountId, createDb, createMember, one, rpc, type Db } from "./harness";
+import { accountId, createDb, createMember, one, putOrder, rpc, type Db } from "./harness";
 
 type Op = { name: string; sql: string };
 
@@ -231,5 +231,92 @@ describe("tags", () => {
     ]);
     const unused = await write<string>("tag.save", { name: "Sementara" }, accountant);
     await write("tag.delete", { id: unused }, accountant);
+  });
+});
+
+describe("the sales list, as in Jurnal", () => {
+  type Row = { kind: string; number: string; ref: string | null; customer: string; status: string; balance_due: number; total: number; tags: string[]; due_date: string; date: string };
+  type Sales = { total: number; stats: Record<string, number>; rows: Row[] };
+
+  beforeAll(async () => {
+    await db.query("update public.fin_products set unit_cost = 95000 where sku = 'OMC-90-001'");
+    await putOrder(db, {
+      channel: "shopee", id: "SP-2611256XPR5WTB", createdAt: `${day(-3)}T05:00:00Z`, stage: "completed",
+      buyer: "asihsrihartini", lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 565_000 }],
+    });
+    await putOrder(db, {
+      channel: "shopee", id: "SP-BATAL", createdAt: `${day(-2)}T05:00:00Z`, stage: "completed",
+      buyer: "pembatal", lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 565_000 }],
+    });
+    await db.exec("update public.orders set updated_at = updated_at - interval '1 hour'");
+    await rpc(db, "fin_sync_channel_sales", 500);
+    // The second order falls through: the sync reverses its posting.
+    await db.query("update public.orders set stage = 'cancelled', updated_at = clock_timestamp() - interval '1 hour' where id = 'SP-BATAL'");
+    await rpc(db, "fin_sync_channel_sales", 500);
+  });
+
+  it("lists typed-in invoices and every channel order together, newest first", async () => {
+    const sales = await call<Sales>("sales.invoices", {});
+    expect(sales.total).toBe(3);
+    const order = sales.rows.find((r) => r.number === "SP-2611256XPR5WTB")!;
+    expect(order).toMatchObject({ kind: "order", customer: "asihsrihartini", status: "paid", balance_due: 0, total: 565_000, tags: ["Shopee"], ref: "Shopee" });
+    // Due 14 days after the order, as Jurnal showed (25/11 -> 09/12).
+    expect(order.due_date).toBe(day(11));
+    expect(sales.rows.find((r) => r.number === "SP-BATAL")?.status).toBe("void");
+    expect(sales.rows.find((r) => r.kind === "invoice")).toMatchObject({ customer: "Toko Hijau", status: "open", balance_due: 1_000_000 });
+    expect(sales.rows.map((r) => r.date)).toEqual([...sales.rows.map((r) => r.date)].sort().reverse());
+  });
+
+  it("filters by status, channel, tag and search, and keeps the cards on everything", async () => {
+    expect((await call<Sales>("sales.invoices", { status: "unpaid" })).rows.map((r) => r.kind)).toEqual(["invoice"]);
+    expect((await call<Sales>("sales.invoices", { status: "paid" })).rows.map((r) => r.number)).toEqual(["SP-2611256XPR5WTB"]);
+    expect((await call<Sales>("sales.invoices", { channel: "shopee" })).total).toBe(2);
+    expect((await call<Sales>("sales.invoices", { q: "asih" })).rows.map((r) => r.number)).toEqual(["SP-2611256XPR5WTB"]);
+    const tagged = await call<Sales>("sales.invoices", { tag_id: "00000000-0000-0000-0000-000000000000" });
+    expect(tagged.total).toBe(0);
+    expect(tagged.stats).toMatchObject({ unpaid_count: 1, unpaid_amount: 1_000_000, overdue_count: 0, received_count: 1, received_amount: 565_000 });
+  });
+});
+
+describe("products, cash accounts and pending assets, as in Jurnal", () => {
+  let accountant: string;
+  beforeAll(async () => {
+    accountant = await createMember(db, "akuntan2@example.test", "accountant");
+  });
+
+  it("a product keeps its category and minimum stock when only its cost changes", async () => {
+    const product = (await one<{ id: string }>(db, "select id from public.fin_products where sku = 'OMC-90-001'")).id;
+    const current = await call<Record<string, unknown>>("products.get", { id: product });
+    await write("product.save", { ...current, id: product, category: "Kapsul", min_stock: 25, components: [] }, accountant);
+    await write("product.set_cost", { id: product, unit_cost: 97_000 }, accountant);
+    type Row = { product_id: string; category: string; min_stock: number; unit_cost: number; qty: number };
+    const row = (await call<Row[]>("products.list", {})).find((r) => r.product_id === product)!;
+    expect(row).toMatchObject({ category: "Kapsul", min_stock: 25, unit_cost: 97_000 });
+  });
+
+  it("lists cash and bank accounts with their balance", async () => {
+    type Acc = { code: string; balance: number; statement_balance: number | null; category: string };
+    const accounts = await call<Acc[]>("cash.accounts", {});
+    expect(accounts.every((a) => a.category === "cash_bank" || a.category === "credit_card")).toBe(true);
+    expect(accounts.find((a) => a.code === "1-10002")).toMatchObject({ balance: 9_700_000, statement_balance: null });
+  });
+
+  it("a purchase booked to a fixed-asset account waits until an asset is registered for it", async () => {
+    const machine = (await one<{ id: string }>(db, "select id from public.fin_accounts where category = 'fixed_asset' order by code limit 1")).id;
+    await rpc(db, "fin_save_document", json({
+      doc_type: "purchase_invoice", date: day(-6), due_date: day(10),
+      contact_id: (await one<{ id: string }>(db, "select id from public.fin_contacts where name = 'Tani Makmur'")).id,
+      lines: [{ account_id: machine, description: "Mesin pengering", qty: 1, unit_price: 12_000_000 }],
+    }));
+    type Pending = { name: string; cost: number; account_id: string; date: string };
+    const pending = await call<Pending[]>("assets.pending", {});
+    expect(pending).toEqual([expect.objectContaining({ name: "Mesin pengering", cost: 12_000_000, account_id: machine })]);
+    const accum = (await one<{ id: string }>(db, "select id from public.fin_accounts where category = 'accumulated_depreciation' order by code limit 1")).id;
+    const expense = (await one<{ id: string }>(db, "select id from public.fin_accounts where category = 'expense' order by code limit 1")).id;
+    await rpc(db, "fin_save_fixed_asset", json({
+      name: "Mesin pengering", asset_account_id: machine, accum_account_id: accum, expense_account_id: expense,
+      acquired_date: day(-6), cost: 12_000_000, useful_life_months: 48,
+    }));
+    expect(await call<Pending[]>("assets.pending", {})).toEqual([]);
   });
 });

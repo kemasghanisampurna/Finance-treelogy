@@ -2,12 +2,12 @@
 import { PlusIcon, ShoppingBagIcon } from "lucide-react";
 
 import Badge from "@/components/Badge.astro";
-import DocumentTable from "@/components/DocumentTable.astro";
 import EmptyState from "@/components/EmptyState.astro";
 import Filters from "@/components/Filters.astro";
 import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Pagination from "@/components/Pagination.astro";
+import SalesInvoiceTable, { type SalesRow } from "@/components/SalesInvoiceTable.astro";
 import Section from "@/components/Section.astro";
 import StatCard from "@/components/StatCard.astro";
 import Tabs from "@/components/Tabs.astro";
@@ -16,7 +16,7 @@ import { batch } from "@/lib/api";
 import { ORDER_STAGE, PAGE_SIZE } from "@/lib/constants";
 import { formatAmount, formatDate, formatRupiah } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
-import type { Channel, ChannelOrders, DocumentList, DocumentStats, Tag } from "@/lib/types";
+import type { Channel, ChannelOrders, Tag } from "@/lib/types";
 import { pageOf, param, rangeOf } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
@@ -35,17 +35,22 @@ const offset = (page - 1) * PAGE_SIZE;
 const writable = canWrite(me.role);
 
 // Each tab asks only for what it shows, in one round trip.
-const data = await batch<{ channels: Channel[]; stats?: DocumentStats; invoices?: DocumentList; tags?: Tag[]; orders?: ChannelOrders; settlements?: Settlements }>(
+type SalesList = {
+  total: number;
+  rows: SalesRow[];
+  stats: { unpaid_count: number; unpaid_amount: number; overdue_count: number; overdue_amount: number; received_count: number; received_amount: number };
+};
+// The tag filter offers the tags and, as Jurnal tagged orders with their channel, the channels.
+const tagParam = param(url, "tag");
+const tagFilter = tagParam.startsWith("kanal:") ? { channel: tagParam.slice(6) } : tagParam ? { tag_id: tagParam } : {};
+
+const data = await batch<{ channels: Channel[]; sales?: SalesList; tags?: Tag[]; orders?: ChannelOrders; settlements?: Settlements }>(
   Astro.locals,
   {
     channels: { op: "channels.list" },
     ...(tab === "faktur"
       ? {
-          stats: { op: "documents.stats", args: { types: "sales_invoice" } },
-          invoices: {
-            op: "documents.list",
-            args: { types: "sales_invoice", status: param(url, "status"), q: param(url, "q"), tag_id: param(url, "tag"), limit: PAGE_SIZE, offset },
-          },
+          sales: { op: "sales.invoices", args: { status: param(url, "status"), q: param(url, "q"), ...tagFilter, limit: PAGE_SIZE, offset } },
           tags: { op: "tags.list" },
         }
       : {}),
@@ -99,49 +104,47 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
   </div>
 
   {
-    tab === "faktur" && data.stats && data.invoices ? (
+    tab === "faktur" && data.sales ? (
       <>
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Belum dibayar" value={formatRupiah(data.stats.open_amount)} hint={`${data.stats.open_count} faktur`} href="/penjualan?status=unpaid" />
-          <StatCard label="Lewat jatuh tempo" value={formatRupiah(data.stats.overdue_amount)} hint={`${data.stats.overdue_count} faktur`} tone={data.stats.overdue_count > 0 ? "negative" : "default"} href="/penjualan?status=overdue" />
-          <StatCard label="Diterima 30 hari terakhir" value={formatRupiah(data.stats.paid_30d)} tone="positive" />
-          <StatCard label="Faktur bulan ini" value={formatRupiah(data.stats.month_total)} hint={`${data.stats.month_count} faktur`} />
+        <div class="mb-2 grid gap-4 sm:grid-cols-3">
+          <StatCard label="Faktur belum dibayar" value={formatRupiah(data.sales.stats.unpaid_amount)} hint={`${formatAmount(data.sales.stats.unpaid_count)} faktur`} tone="warning" href="/penjualan?status=unpaid" />
+          <StatCard label="Faktur lewat jatuh tempo" value={formatRupiah(data.sales.stats.overdue_amount)} hint={`${formatAmount(data.sales.stats.overdue_count)} faktur`} tone={data.sales.stats.overdue_count > 0 ? "negative" : "default"} href="/penjualan?status=overdue" />
+          <StatCard label="Pembayaran diterima 30 hari terakhir" value={formatRupiah(data.sales.stats.received_amount)} hint={`${formatAmount(data.sales.stats.received_count)} pembayaran`} tone="positive" />
         </div>
+        <p class="mb-6 text-right text-xs text-muted-foreground">Saldo untuk seluruh periode, kecuali disebutkan lain.</p>
         <Section flush>
           <Fragment slot="actions">
-            <Tabs
-              name="status"
-              options={[
-                { value: "", label: "Semua" },
-                { value: "unpaid", label: "Belum dibayar" },
-                { value: "overdue", label: "Jatuh tempo" },
-                { value: "paid", label: "Lunas" },
-                { value: "void", label: "Dibatalkan" },
-              ]}
-            />
-            <Filters search="Cari nomor, pelanggan, catatan…" keep={["tab", "status"]}>
-              {(data.tags ?? []).some((tag) => tag.is_active) ? (
-                <select name="tag" class="field w-40" aria-label="Saring per tag">
-                  <option value="">Semua tag</option>
-                  {(data.tags ?? []).filter((tag) => tag.is_active || tag.id === param(url, "tag")).map((tag) => (
-                    <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>
-                  ))}
-                </select>
-              ) : null}
+            <Filters search="Cari nomor, pelanggan, catatan…" keep={["tab"]}>
+              <select name="status" class="field w-44" aria-label="Status">
+                <option value="">Semua status</option>
+                <option value="unpaid" selected={param(url, "status") === "unpaid"}>Belum dibayar</option>
+                <option value="overdue" selected={param(url, "status") === "overdue"}>Lewat jatuh tempo</option>
+                <option value="paid" selected={param(url, "status") === "paid"}>Lunas</option>
+                <option value="void" selected={param(url, "status") === "void"}>Dibatalkan</option>
+              </select>
+              <select name="tag" class="field w-44" aria-label="Tag">
+                <option value="">Semua tag</option>
+                {channels.map((channel) => (
+                  <option value={`kanal:${channel.channel}`} selected={tagParam === `kanal:${channel.channel}`}>{channel.name}</option>
+                ))}
+                {(data.tags ?? []).filter((tag) => tag.is_active || tag.id === tagParam).map((tag) => (
+                  <option value={tag.id} selected={tagParam === tag.id}>{tag.name}</option>
+                ))}
+              </select>
             </Filters>
           </Fragment>
-          {data.invoices.rows.length > 0 ? (
-            <DocumentTable rows={data.invoices.rows} contactLabel="Pelanggan" />
+          {data.sales.rows.length > 0 ? (
+            <SalesInvoiceTable rows={data.sales.rows} />
           ) : (
             <EmptyState
-              title={param(url, "status") || param(url, "q") ? "Tidak ada faktur yang cocok" : "Belum ada faktur penjualan"}
-              description="Faktur dipakai untuk penjualan yang ditagihkan langsung ke pelanggan (B2B, proyek). Penjualan marketplace dan website masuk otomatis di tab Pesanan kanal."
+              title={param(url, "status") || param(url, "q") || tagParam ? "Tidak ada penjualan yang cocok" : "Belum ada penjualan"}
+              description="Pesanan dari marketplace dan website masuk otomatis setelah dibayar; faktur dibuat untuk penjualan yang ditagihkan langsung ke pelanggan."
             >
               <ShoppingBagIcon slot="icon" aria-hidden="true" />
-              {writable ? <a href="/penjualan/faktur/baru" class="btn btn-primary">Buat faktur pertama</a> : null}
+              {writable ? <a href="/penjualan/faktur/baru" class="btn btn-primary">Buat faktur</a> : null}
             </EmptyState>
           )}
-          <Pagination slot="footer" total={data.invoices.total} pageSize={PAGE_SIZE} noun="faktur" />
+          <Pagination slot="footer" total={data.sales.total} pageSize={PAGE_SIZE} noun="penjualan" />
         </Section>
       </>
     ) : null

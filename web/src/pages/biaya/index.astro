@@ -13,7 +13,7 @@ const writable = canWrite(Astro.locals.me.role);
   <PageHeader title="Biaya" description="Pengeluaran operasional: iklan, gaji, sewa, langganan, ongkos kirim, dan lainnya.">
     {writable ? <a slot="actions" href="/biaya/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Catat biaya</a> : null}
   </PageHeader>
-  <DocumentList types={["expense"]} showCategory recentCard="Biaya 30 hari terakhir" contactLabel="Penerima" noun="biaya" paidLabel="Dibayar 30 hari terakhir" emptyTitle="Belum ada biaya tercatat" emptyDescription="Catat setiap pengeluaran operasional beserta akun bebannya. Yang langsung dibayar memotong kas/bank; yang dibayar nanti menjadi hutang.">
+  <DocumentList types={["expense"]} showCategory variant="expense" contactLabel="Penerima" noun="biaya" emptyTitle="Belum ada biaya tercatat" emptyDescription="Catat setiap pengeluaran operasional beserta akun bebannya. Yang langsung dibayar memotong kas/bank; yang dibayar nanti menjadi hutang.">
     {writable ? <a slot="empty-action" href="/biaya/baru" class="btn btn-primary">Catat biaya</a> : null}
   </DocumentList>
 </App>

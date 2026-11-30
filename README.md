@@ -69,7 +69,7 @@ cd web && npm run dev                                                     # web 
 Tes:
 
 ```bash
-npm run test:db                                   # 71 tes migrasi + semua op API
+npm run test:db                                   # 76 tes migrasi + semua op API
 cd backend && cargo fmt --check && cargo clippy --release -- -D warnings && cargo test
 cd web && npx astro check && npx vitest run
 node tests/e2e/flow.mjs <cookie-jar>              # hanya ke 127.0.0.1

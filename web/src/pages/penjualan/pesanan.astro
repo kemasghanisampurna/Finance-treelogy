@@ -1,0 +1,112 @@
+---
+/**
+ * One channel order, shown the way Jurnal showed it: as a sales invoice of the
+ * buyer, with its lines, totals, and where it went in the books.
+ */
+import Badge from "@/components/Badge.astro";
+import DetailList from "@/components/DetailList.astro";
+import Money from "@/components/Money.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import { batch } from "@/lib/api";
+import { addDays, formatDate, formatDateTime, formatQty } from "@/lib/format";
+import type { Channel } from "@/lib/types";
+import { param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Line = { line_no: number; sku: string | null; raw_sku: string; name: string; qty: number; unit_price: number; unit_discount: number; product_id: string | null };
+type Posting = { state: "posted" | "reversed"; entry_id: string | null; order_date: string; gross: number; shipping: number; tax: number; cogs: number; settlement_id: string | null };
+type Order = {
+  channel: string; id: string; created_at: string; stage: string; status: string; total: number; buyer: string;
+  channel_key: string; shipping: number; tracking: string; carrier: string; posting: Posting | null; lines: Line[];
+};
+
+const channelParam = param(Astro.url, "kanal");
+const idParam = param(Astro.url, "id");
+if (!channelParam || !idParam) return Astro.redirect("/penjualan");
+const { order, channels } = await batch<{ order: Order | null; channels: Channel[] }>(Astro.locals, {
+  order: { op: "orders.get", args: { channel: channelParam, id: idParam } },
+  channels: { op: "channels.list" },
+});
+if (!order) return Astro.redirect("/penjualan");
+
+const channel = channels.find((c) => c.channel === order.channel_key);
+const posting = order.posting;
+const date = posting?.order_date ?? order.created_at.slice(0, 10);
+const due = channel ? addDays(date, channel.term_days) : null;
+const lineAmount = (l: Line) => (l.unit_price - l.unit_discount) * l.qty;
+const subtotal = order.lines.reduce((s, l) => s + lineAmount(l), 0);
+const status = !posting ? { label: "Belum dibukukan", tone: "muted" as const } : posting.state === "reversed" ? { label: "Dibatalkan", tone: "muted" as const } : { label: "Lunas", tone: "positive" as const };
+
+const details = [
+  { label: "Pelanggan", value: order.buyer || "–" },
+  { label: "Kanal", value: channel?.name ?? order.channel },
+  { label: "Tanggal transaksi", value: formatDate(date) },
+  ...(due ? [{ label: "Jatuh tempo", value: formatDate(due) }] : []),
+  { label: "Kurir / resi", value: [order.carrier, order.tracking].filter(Boolean).join(" · ") || "–" },
+  { label: "Masuk dari omnichannel", value: formatDateTime(order.created_at) },
+];
+---
+
+<App title={`Pesanan ${order.id}`}>
+  <PageHeader title={`Pesanan ${order.id}`} back={{ href: "/penjualan", label: "Penjualan" }}>
+    <span slot="title-extra" class="ml-3 align-middle"><Badge tone={status.tone}>{status.label}</Badge></span>
+    <Fragment slot="actions">
+      <button type="button" class="btn btn-outline" onclick="window.print()">Cetak</button>
+    </Fragment>
+  </PageHeader>
+
+  <div class="space-y-6">
+    <Section><DetailList items={details} /></Section>
+
+    {channel ? (
+      <Section title="Tag">
+        <span class="rounded-md bg-muted px-2 py-0.5 text-sm">{channel.name}</span>
+      </Section>
+    ) : null}
+
+    <Section title="Rincian" flush>
+      <table class="tbl">
+        <thead><tr><th>Produk</th><th class="right">Qty</th><th class="right">Harga satuan</th><th class="right">Diskon</th><th class="right">Jumlah</th></tr></thead>
+        <tbody>
+          {order.lines.map((l) => (
+            <tr>
+              <td>
+                {l.product_id ? <a href={`/produk/${l.product_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{l.sku}</span> {l.name}</a> : <><span class="font-mono text-xs text-muted-foreground">{l.sku ?? l.raw_sku}</span> {l.name}</>}
+              </td>
+              <td class="right num">{formatQty(l.qty)}</td>
+              <td class="right"><Money value={l.unit_price} /></td>
+              <td class="right"><Money value={l.unit_discount * l.qty} dash /></td>
+              <td class="right"><Money value={lineAmount(l)} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl slot="footer" class="ml-auto w-full max-w-xs space-y-1.5 border-t p-4 sm:border-t-0">
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Subtotal</dt><dd><Money value={subtotal} prefix /></dd></div>
+        {order.shipping > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Ongkos kirim</dt><dd><Money value={order.shipping} prefix /></dd></div> : null}
+        <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={posting?.gross ?? subtotal + order.shipping} prefix /></dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Sisa tagihan</dt><dd><Money value={0} prefix /></dd></div>
+      </dl>
+    </Section>
+
+    <Section title="Pembukuan">
+      <ul class="space-y-1.5">
+        <li>
+          {posting?.entry_id ? (
+            <>Jurnal penjualan: <a href={`/jurnal/${posting.entry_id}`} class="rowlink">lihat jurnal</a>{posting.state === "reversed" ? " (sudah dibalik karena pesanan batal)" : ""}</>
+          ) : (
+            "Belum dibukukan: pesanan dibukukan setelah dibayar dan tanggalnya mulai pembukuan."
+          )}
+        </li>
+        <li>
+          {posting?.settlement_id ? (
+            <>Dana dari {channel?.name ?? "kanal"} sudah cair: <a href={`/penjualan/pencairan/${posting.settlement_id}`} class="rowlink">lihat pencairan</a></>
+          ) : posting?.state === "posted" ? (
+            `Dana masih ditahan ${channel?.name ?? "kanal"} sampai pencairan dicatat.`
+          ) : null}
+        </li>
+      </ul>
+    </Section>
+  </div>
+</App>

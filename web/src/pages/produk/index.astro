@@ -1,20 +1,33 @@
 ---
 import { PlusIcon } from "lucide-react";
 
+import Filters from "@/components/Filters.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
 import StatCard from "@/components/StatCard.astro";
-import ProductCosts, { RecostButton, type ProductRow } from "@/islands/ProductCosts";
+import ProductCosts, { RecostButton, type ProductListRow } from "@/islands/ProductCosts";
 import { query } from "@/lib/api";
 import { formatAmount, formatRupiah } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
+import { param } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
 const me = Astro.locals.me;
 const writable = canWrite(me.role);
-const rows = await query<ProductRow[]>(Astro.locals, "reports.inventory", {});
-const uncosted = rows.filter((row) => row.is_active && row.kind === "goods" && row.unit_cost === 0);
-const value = rows.reduce((sum, row) => sum + row.value, 0);
+const all = await query<ProductListRow[]>(Astro.locals, "products.list", {});
+const uncosted = all.filter((row) => row.is_active && row.kind === "goods" && row.unit_cost === 0);
+const value = all.reduce((sum, row) => sum + row.value, 0);
+// Jurnal's stock cards: goods whose stock is tracked, against their minimum.
+const tracked = all.filter((row) => row.is_active && row.track_inventory);
+const stock = {
+  available: tracked.filter((r) => r.qty > 0 && !(r.min_stock > 0 && r.qty <= r.min_stock)),
+  low: tracked.filter((r) => r.qty > 0 && r.min_stock > 0 && r.qty <= r.min_stock),
+  out: tracked.filter((r) => r.qty <= 0),
+};
+const filter = param(Astro.url, "stok");
+const q = param(Astro.url, "q").toLowerCase();
+const rows = (filter === "tersedia" ? stock.available : filter === "menipis" ? stock.low : filter === "habis" ? stock.out : all)
+  .filter((r) => !q || r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
 ---
 
 <App title="Produk">
@@ -32,11 +45,18 @@ const value = rows.reduce((sum, row) => sum + row.value, 0);
     </Fragment>
   </PageHeader>
 
-  <div class="mb-6 grid gap-4 sm:grid-cols-3">
-    <StatCard label="Produk" value={formatAmount(rows.length)} hint={`${rows.filter((r) => r.kind === "bundle").length} bundel`} />
-    <StatCard label="Belum ada HPP" value={formatAmount(uncosted.length)} hint={uncosted.length > 0 ? "Penjualannya dibukukan tanpa harga pokok" : "Semua barang aktif sudah ber-HPP"} tone={uncosted.length > 0 ? "warning" : "positive"} />
-    <StatCard label="Nilai persediaan" value={formatRupiah(value, { parens: true })} hint="Stok × HPP, menurut catatan" href="/laporan/persediaan" />
+  <div class="mb-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <StatCard label="Stok tersedia" value={formatAmount(stock.available.length)} hint="Total produk" tone="positive" href="/produk?stok=tersedia" />
+    <StatCard label="Stok menipis" value={formatAmount(stock.low.length)} hint="Di bawah stok minimum" tone="warning" href="/produk?stok=menipis" />
+    <StatCard label="Stok habis" value={formatAmount(stock.out.length)} hint="Total produk" tone="negative" href="/produk?stok=habis" />
+    <StatCard label="Nilai persediaan" value={formatRupiah(value, { parens: true })} hint="Stok × HPP" href="/laporan/persediaan" />
   </div>
+  <p class="mb-6 text-right text-xs text-muted-foreground">Ringkasan stok hanya untuk produk yang dilacak stoknya. Isi stok minimum di halaman produk.</p>
+
+  <nav class="mb-4 flex gap-1.5" aria-label="Produk">
+    <a href="/produk" aria-current="true" class="inline-flex h-8 items-center rounded-lg border border-primary bg-primary px-3 text-primary-foreground">Daftar produk</a>
+    <a href="/produk/penyesuaian" class="inline-flex h-8 items-center rounded-lg border bg-card px-3 text-muted-foreground hover:bg-muted hover:text-foreground">Penyesuaian stok</a>
+  </nav>
 
   {
     uncosted.length > 0 && writable ? (
@@ -48,6 +68,14 @@ const value = rows.reduce((sum, row) => sum + row.value, 0);
   }
 
   <Section flush>
+    <Filters slot="actions" search="Cari produk, kode, kategori…" keep={["stok"]}>
+      <select name="stok" class="field w-40" aria-label="Stok">
+        <option value="">Semua produk</option>
+        <option value="tersedia" selected={filter === "tersedia"}>Stok tersedia</option>
+        <option value="menipis" selected={filter === "menipis"}>Stok menipis</option>
+        <option value="habis" selected={filter === "habis"}>Stok habis</option>
+      </select>
+    </Filters>
     <ProductCosts client:load rows={rows} writable={writable} />
   </Section>
 </App>

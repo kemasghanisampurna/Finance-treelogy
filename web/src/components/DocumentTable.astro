@@ -16,10 +16,14 @@ interface Props {
   showType?: boolean;
   /** Show the account of the first line (expenses: the category, as in Jurnal). */
   showCategory?: boolean;
+  /** Always show the tag column (Jurnal does on sales, purchases and expenses); otherwise only once a row has one. */
+  showTags?: boolean;
+  /** Jurnal's expense list has no due-date column. */
+  showDue?: boolean;
 }
 const { rows, contactLabel = "Kontak", mode = "receivable", showType = false, showCategory = false } = Astro.props;
-// The tag column only appears once some row carries a tag.
-const showTags = rows.some((doc) => (doc.tags?.length ?? 0) > 0);
+const showDue = Astro.props.showDue ?? true;
+const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ?? 0) > 0);
 ---
 
 <table class="tbl">
@@ -30,7 +34,7 @@ const showTags = rows.some((doc) => (doc.tags?.length ?? 0) > 0);
       {showType ? <th>Jenis</th> : null}
       {showCategory ? <th>Kategori</th> : null}
       <th>{contactLabel}</th>
-      {mode === "receivable" ? <th>Jatuh tempo</th> : <th>Akun</th>}
+      {mode === "receivable" ? (showDue ? <th>Jatuh tempo</th> : null) : <th>Akun</th>}
       <th>Status</th>
       {mode === "receivable" ? <th class="right">Sisa tagihan</th> : null}
       <th class="right">Total</th>
@@ -42,12 +46,15 @@ const showTags = rows.some((doc) => (doc.tags?.length ?? 0) > 0);
       rows.map((doc) => (
         <tr class={doc.status === "void" ? "text-muted-foreground" : undefined}>
           <td class="whitespace-nowrap">{formatDate(doc.date)}</td>
-          <td><a href={docHref(doc.doc_type, doc.id)} class="rowlink font-mono text-xs">{doc.doc_no}</a></td>
+          <td>
+            <a href={docHref(doc.doc_type, doc.id)} class="rowlink font-mono text-xs">{doc.doc_no}</a>
+            {doc.reference || doc.memo ? <span class="block max-w-56 truncate text-xs text-muted-foreground">{doc.reference || doc.memo}</span> : null}
+          </td>
           {showType ? <td>{DOC_META[doc.doc_type].label}</td> : null}
           {showCategory ? <td class="max-w-56 truncate">{doc.category ?? "–"}</td> : null}
-          <td class="max-w-64 truncate">{doc.contact_name ?? (doc.memo || "–")}</td>
+          <td class="max-w-64 truncate">{doc.contact_name ?? "–"}</td>
           {mode === "receivable" ? (
-            <td class="whitespace-nowrap">{doc.due_date ? formatDate(doc.due_date) : "–"}</td>
+            showDue ? <td class="whitespace-nowrap">{doc.due_date ? formatDate(doc.due_date) : "–"}</td> : null
           ) : (
             <td class="max-w-56 truncate">{doc.doc_type === "transfer" ? `${doc.cash_account_name} → ${doc.to_account_name}` : (doc.cash_account_name ?? "–")}</td>
           )}

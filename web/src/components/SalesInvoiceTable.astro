@@ -1,0 +1,75 @@
+---
+/**
+ * Jurnal's sales list: date, number (with its reference under it), customer,
+ * due date, status, balance due, total and tags. Typed-in invoices and channel
+ * orders share it; an order links to its own page.
+ */
+import { docHref } from "@/lib/constants";
+import { formatDate } from "@/lib/format";
+
+import DocStatus from "./DocStatus.astro";
+import Money from "./Money.astro";
+
+export type SalesRow = {
+  kind: "invoice" | "order";
+  id: string;
+  number: string;
+  ref: string | null;
+  date: string;
+  due_date: string | null;
+  customer: string | null;
+  status: "open" | "partial" | "paid" | "void";
+  balance_due: number;
+  total: number;
+  tags: string[];
+  channel: string | null;
+};
+
+interface Props {
+  rows: SalesRow[];
+}
+const { rows } = Astro.props;
+const href = (row: SalesRow) => {
+  if (row.kind === "invoice") return docHref("sales_invoice", row.id);
+  const sep = row.id.indexOf(":");
+  return `/penjualan/pesanan?kanal=${encodeURIComponent(row.id.slice(0, sep))}&id=${encodeURIComponent(row.id.slice(sep + 1))}`;
+};
+---
+
+<table class="tbl">
+  <thead>
+    <tr>
+      <th>Tanggal</th>
+      <th>Nomor</th>
+      <th>Pelanggan</th>
+      <th>Jatuh tempo</th>
+      <th>Status</th>
+      <th class="right">Sisa tagihan</th>
+      <th class="right">Total</th>
+      <th>Tag</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map((row) => (
+        <tr class={row.status === "void" ? "text-muted-foreground" : undefined}>
+          <td class="whitespace-nowrap align-top">{formatDate(row.date)}</td>
+          <td class="align-top">
+            <a href={href(row)} class="rowlink font-medium">{row.kind === "invoice" ? `Faktur ${row.number}` : `Pesanan ${row.number}`}</a>
+            {row.ref ? <span class="block max-w-56 truncate text-xs text-muted-foreground">{row.ref}</span> : null}
+          </td>
+          <td class="max-w-56 truncate align-top">{row.customer ?? "–"}</td>
+          <td class="whitespace-nowrap align-top">{row.due_date ? formatDate(row.due_date) : "–"}</td>
+          <td class="align-top"><DocStatus status={row.status} dueDate={row.due_date} /></td>
+          <td class="right align-top"><Money value={row.status === "void" ? 0 : row.balance_due} /></td>
+          <td class="right align-top"><Money value={row.total} /></td>
+          <td class="align-top">
+            <span class="flex flex-wrap gap-1">
+              {row.tags.map((tag) => <span class="rounded-md bg-muted px-1.5 py-0.5 text-xs whitespace-nowrap">{tag}</span>)}
+            </span>
+          </td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

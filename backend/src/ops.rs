@@ -281,6 +281,18 @@ pub static OPS: &[Op] = &[
                  'rows', coalesce((
                    select jsonb_agg(to_jsonb(x) order by x.date desc, x.doc_no desc, x.line_no)
                      from (select * from f order by date desc, doc_no desc, line_no limit 2000) x), '[]'::jsonb))"),
+    // Jurnal's cash & bank list: each account with its last bank statement balance.
+    read("cash.accounts", "
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'account_id', b.account_id, 'code', b.code, 'name', b.name, 'category', b.category,
+                 'is_active', b.is_active, 'balance', b.closing,
+                 'statement_balance', r.statement_balance, 'statement_date', r.statement_date)
+                 order by b.sort, b.code), '[]'::jsonb)
+          from public.fin_account_balances(null, (now() at time zone 'Asia/Jakarta')::date) b
+          left join lateral (
+            select x.statement_balance, x.statement_date from public.fin_reconciliations x
+             where x.account_id = b.account_id order by x.statement_date desc limit 1) r on true
+         where b.category in ('cash_bank', 'credit_card')"),
     // What falls due in the next 30 days (overdue included), for the cash & bank cards.
     read("cash.outlook", "
         with t as (select (now() at time zone 'Asia/Jakarta')::date as today)
@@ -351,6 +363,7 @@ pub static OPS: &[Op] = &[
                  'effective_cost', public.fin__unit_cost(p.id), 'track_inventory', p.track_inventory,
                  'sales_account_id', p.sales_account_id, 'cogs_account_id', p.cogs_account_id,
                  'inventory_account_id', p.inventory_account_id, 'is_active', p.is_active,
+                 'category', p.category, 'min_stock', p.min_stock,
                  'qty', coalesce((select sum(m.qty) from public.fin_inventory_moves m where m.product_id = p.id), 0),
                  'components', coalesce((
                    select jsonb_agg(jsonb_build_object(
@@ -364,6 +377,21 @@ pub static OPS: &[Op] = &[
                              from public.fin_inventory_moves m where m.product_id = p.id
                             order by m.date desc, m.id desc limit 50) x), '[]'::jsonb))
           from public.fin_products p where p.id = ($1->>'id')::uuid"),
+    // Jurnal's product list: stock against the minimum, cost, and the last price paid.
+    read("products.list", "
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'product_id', p.id, 'sku', p.sku, 'name', p.name, 'kind', p.kind, 'unit', p.unit,
+                 'is_active', p.is_active, 'track_inventory', p.track_inventory, 'category', p.category,
+                 'min_stock', p.min_stock, 'unit_cost', public.fin__unit_cost(p.id), 'sell_price', p.sell_price,
+                 'buy_price', p.buy_price, 'qty', coalesce(m.qty, 0), 'value', coalesce(m.value, 0),
+                 'last_buy_price', (select l.unit_price from public.fin_document_lines l
+                                      join public.fin_documents d on d.id = l.document_id
+                                     where l.product_id = p.id and d.doc_type = 'purchase_invoice' and d.status <> 'void'
+                                     order by d.date desc, d.created_at desc limit 1))
+                 order by p.kind, p.sku), '[]'::jsonb)
+          from public.fin_products p
+          left join (select product_id, sum(qty) as qty, sum(value) as value
+                       from public.fin_inventory_moves group by product_id) m on m.product_id = p.id"),
     write("product.save", &[Tag::Products], "select to_jsonb(public.fin_save_product($1))"),
     // Changes only the unit cost, keeping every other field (accounts, recipe) as stored.
     write("product.set_cost", &[Tag::Products], "
@@ -571,6 +599,8 @@ pub static OPS: &[Op] = &[
           left join public.fin_accounts ta on ta.id = d.to_account_id
          where d.id = ($1->>'id')::uuid"),
     read("documents.stats", "select public.fin_document_stats(string_to_array($1->>'types', ','))"),
+    // Jurnal's sales list: typed-in invoices and every channel order, one list.
+    read("sales.invoices", "select public.fin_sales_invoices($1)"),
     read("documents.open", "
         select coalesce(jsonb_agg(jsonb_build_object(
                  'id', d.id, 'doc_type', d.doc_type, 'doc_no', d.doc_no, 'date', d.date, 'due_date', d.due_date,
@@ -650,6 +680,21 @@ pub static OPS: &[Op] = &[
                    select jsonb_agg(to_jsonb(x) order by x.period desc)
                      from (select d.period, count(*) as assets, sum(d.amount) as amount, min(d.entry_id::text) as entry_id
                              from public.fin_depreciations d group by d.period) x), '[]'::jsonb))"),
+    // Jurnal's "Pending assets": purchases booked to a fixed-asset account that no
+    // registered asset matches yet (same account, date and cost).
+    read("assets.pending", "
+        select coalesce(jsonb_agg(to_jsonb(x) order by x.date desc, x.doc_no desc), '[]'::jsonb)
+          from (select d.id as document_id, d.doc_type, d.doc_no, d.date, l.line_no,
+                       coalesce(nullif(l.description, ''), p.name, a.name) as name,
+                       l.amount as cost, l.account_id, a.code as account_code, a.name as account_name
+                  from public.fin_document_lines l
+                  join public.fin_documents d on d.id = l.document_id and d.status <> 'void'
+                  join public.fin_accounts a on a.id = l.account_id and a.category = 'fixed_asset'
+                  left join public.fin_products p on p.id = l.product_id
+                 where d.doc_type in ('purchase_invoice', 'expense', 'spend_money')
+                   and not exists (select 1 from public.fin_fixed_assets f
+                                    where f.asset_account_id = l.account_id and f.acquired_date = d.date
+                                      and f.cost = l.amount)) x"),
     write("asset.save", &[], "select to_jsonb(public.fin_save_fixed_asset($1))"),
     write("asset.status", &[], done!(
         "public.fin_set_fixed_asset_status(($1->>'id')::uuid, $1->>'status', nullif($1->>'date', '')::date)")),

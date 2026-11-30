@@ -11,7 +11,7 @@ import { ACCOUNT_FIELDS } from "@/lib/fields";
 import { formatDate, todayISO } from "@/lib/format";
 import { canAdmin, canWrite } from "@/lib/permissions";
 import type { AccountBalance, AccountCategoryKey } from "@/lib/types";
-import { asOf, param } from "@/lib/url";
+import { asOf, hrefWith, param } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
 const me = Astro.locals.me;
@@ -19,7 +19,10 @@ const url = Astro.url;
 const date = asOf(url, todayISO());
 const search = param(url, "q").toLowerCase();
 const all = await query<AccountBalance[]>(Astro.locals, "balances", { to: date });
-const rows = all.filter((a) => !search || a.code.toLowerCase().includes(search) || a.name.toLowerCase().includes(search));
+// Jurnal hides archived accounts unless asked; one that still carries a balance always shows.
+const showArchived = param(url, "arsip") === "1";
+const rows = all.filter((a) => (showArchived || a.is_active || a.closing !== 0)
+  && (!search || a.code.toLowerCase().includes(search) || a.name.toLowerCase().includes(search)));
 const groups = ACCOUNT_CATEGORIES.map((category) => ({ category, items: rows.filter((a) => a.category === category.key) })).filter((g) => g.items.length > 0);
 // "+ Tambah rekening" on the cash page lands here with the category pre-selected.
 const preset = ACCOUNT_CATEGORIES.find((c) => c.key === param(url, "baru"))?.key as AccountCategoryKey | undefined;
@@ -29,6 +32,7 @@ const preset = ACCOUNT_CATEGORIES.find((c) => c.key === param(url, "baru"))?.key
   <PageHeader title="Daftar Akun" description={`Bagan akun dan saldonya per ${formatDate(date)}. Klik akun untuk melihat buku besarnya.`}>
     <Fragment slot="actions">
       {canAdmin(me.role) ? <a href="/akun/saldo-awal" class="btn btn-outline">Saldo awal</a> : null}
+      {canWrite(me.role) ? <a href="/jurnal/baru" class="btn btn-outline">+ Jurnal umum baru</a> : null}
       {
         canWrite(me.role) ? (
           <RecordForm
@@ -47,21 +51,33 @@ const preset = ACCOUNT_CATEGORIES.find((c) => c.key === param(url, "baru"))?.key
   </PageHeader>
 
   <Section flush>
-    <Filters slot="actions" search="Cari kode atau nama akun…">
+    <Filters slot="actions" search="Cari kode atau nama akun…" keep={["arsip"]}>
       <label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label>
+      <a
+        href={hrefWith(url, { arsip: showArchived ? null : "1" })}
+        class="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"
+        role="switch"
+        aria-checked={showArchived ? "true" : "false"}
+      >
+        <span class:list={["relative inline-block h-4 w-7 rounded-full transition-colors", showArchived ? "bg-primary" : "bg-muted-foreground/30"]}>
+          <span class:list={["absolute top-0.5 size-3 rounded-full bg-white transition-all", showArchived ? "left-3.5" : "left-0.5"]} />
+        </span>
+        Tampilkan akun arsip
+      </a>
     </Filters>
     <table class="tbl tbl-tight">
-      <thead><tr><th class="w-32">Kode</th><th>Nama akun</th><th class="right">Saldo</th></tr></thead>
+      <thead><tr><th class="w-32">Kode akun</th><th>Nama akun</th><th>Kategori</th><th class="right">Saldo</th></tr></thead>
       {
         groups.map(({ category, items }) => {
           const sign = category.normal === "credit" ? -1 : 1;
           return (
             <tbody>
-              <tr><td colspan="2" class="bg-muted/40 text-xs font-medium tracking-wide text-muted-foreground uppercase">{category.name}</td><td class="right bg-muted/40 text-xs font-medium"><Money value={items.reduce((s, a) => s + a.closing, 0) * sign} parens /></td></tr>
+              <tr><td colspan="3" class="bg-muted/40 text-xs font-medium tracking-wide text-muted-foreground uppercase">{category.name}</td><td class="right bg-muted/40 text-xs font-medium"><Money value={items.reduce((s, a) => s + a.closing, 0) * sign} parens /></td></tr>
               {items.map((account) => (
                 <tr class={account.is_active ? undefined : "text-muted-foreground"}>
                   <td class="font-mono text-xs">{account.code}</td>
-                  <td><a href={`/akun/${account.account_id}`} class="rowlink">{account.name}</a>{account.is_active ? null : <span class="ml-2"><Badge tone="muted">Nonaktif</Badge></span>}</td>
+                  <td><a href={`/akun/${account.account_id}`} class="rowlink">{account.name}</a>{account.is_active ? null : <span class="ml-2"><Badge tone="muted">Arsip</Badge></span>}</td>
+                  <td class="text-muted-foreground">{category.name}</td>
                   <td class="right"><Money value={account.closing * sign} parens dash /></td>
                 </tr>
               ))}

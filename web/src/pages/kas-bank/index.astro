@@ -1,47 +1,50 @@
 ---
 import { ArrowDownLeftIcon, ArrowLeftRightIcon, ArrowUpRightIcon, LandmarkIcon } from "lucide-react";
 
-import DocumentTable from "@/components/DocumentTable.astro";
 import EmptyState from "@/components/EmptyState.astro";
-import Filters from "@/components/Filters.astro";
 import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
-import Pagination from "@/components/Pagination.astro";
 import Section from "@/components/Section.astro";
 import StatCard from "@/components/StatCard.astro";
 import { batch } from "@/lib/api";
-import { CATEGORY_NAME, PAGE_SIZE } from "@/lib/constants";
 import { formatDate, formatRupiah, todayISO } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
-import type { AccountBalance, DocumentList } from "@/lib/types";
-import { pageOf, param } from "@/lib/url";
+import { hrefWith, param } from "@/lib/url";
 import App from "@/layouts/App.astro";
+
+type Account = {
+  account_id: string; code: string; name: string; category: "cash_bank" | "credit_card"; is_active: boolean;
+  balance: number; statement_balance: number | null; statement_date: string | null;
+};
+type Outlook = { receivable_count: number; receivable: number; payable_count: number; payable: number };
 
 const url = Astro.url;
 const writable = canWrite(Astro.locals.me.role);
-type Outlook = { receivable_count: number; receivable: number; payable_count: number; payable: number };
-const { balances, list, outlook } = await batch<{ balances: AccountBalance[]; list: DocumentList; outlook: Outlook }>(Astro.locals, {
-  balances: { op: "balances", args: { to: todayISO() } },
+const showArchived = param(url, "arsip") === "1";
+const { accounts, outlook } = await batch<{ accounts: Account[]; outlook: Outlook }>(Astro.locals, {
+  accounts: { op: "cash.accounts" },
   outlook: { op: "cash.outlook" },
-  list: {
-    op: "documents.list",
-    args: { types: "receive_money,spend_money,transfer", q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE },
-  },
 });
-const accounts = balances.filter((b) => (b.category === "cash_bank" || b.category === "credit_card") && (b.is_active || b.closing !== 0));
-const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a) => sum + a.closing, 0);
-const cards = accounts.filter((a) => a.category === "credit_card");
+const visible = accounts.filter((a) => showArchived || a.is_active || a.balance !== 0);
+const banks = visible.filter((a) => a.category === "cash_bank");
+const cards = visible.filter((a) => a.category === "credit_card");
+const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a) => sum + a.balance, 0);
 // A credit card balance is what is owed: shown as a positive debt.
-const cardDebt = -cards.reduce((sum, a) => sum + a.closing, 0);
+const cardDebt = -accounts.filter((a) => a.category === "credit_card").reduce((sum, a) => sum + a.balance, 0);
+const groups = [
+  { title: "Kas & Bank", rows: banks, sign: 1 },
+  { title: "Kartu Kredit", rows: cards, sign: -1 },
+].filter((g) => g.rows.length > 0);
 ---
 
 <App title="Kas & Bank">
-  <PageHeader title="Kas & Bank" description={`Total saldo kas dan bank ${formatRupiah(total, { parens: true })}`}>
+  <PageHeader title="Kas & Bank">
     <Fragment slot="actions">
       {
         writable ? (
           <>
-            <a href="/kas-bank/transfer/baru" class="btn btn-outline"><ArrowLeftRightIcon aria-hidden="true" />Transfer</a>
+            <a href="/akun?baru=cash_bank" class="btn btn-outline">Buat akun baru</a>
+            <a href="/kas-bank/transfer/baru" class="btn btn-outline"><ArrowLeftRightIcon aria-hidden="true" />Transfer uang</a>
             <a href="/kas-bank/kirim-uang/baru" class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Kirim uang</a>
             <a href="/kas-bank/terima-uang/baru" class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Terima uang</a>
           </>
@@ -50,44 +53,65 @@ const cardDebt = -cards.reduce((sum, a) => sum + a.closing, 0);
     </Fragment>
   </PageHeader>
 
-  <div class="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <StatCard label="Piutang 30 hari ke depan" value={formatRupiah(outlook.receivable)} hint={`${outlook.receivable_count} faktur, termasuk yang lewat jatuh tempo`} href="/penjualan?status=unpaid" />
-    <StatCard label="Hutang 30 hari ke depan" value={formatRupiah(outlook.payable)} hint={`${outlook.payable_count} tagihan & biaya`} href="/laporan/umur-hutang" />
-    <StatCard label="Saldo kas & bank" value={formatRupiah(total)} hint={`${accounts.filter((a) => a.category === "cash_bank").length} rekening`} tone={total < 0 ? "negative" : "default"} />
-    <StatCard label="Saldo kartu kredit" value={formatRupiah(cardDebt)} hint={`${cards.length} kartu`} />
+  <div class="mb-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <StatCard label="Piutang 30 hari ke depan" value={formatRupiah(outlook.receivable)} hint={`${outlook.receivable_count} faktur`} tone="positive" href="/penjualan?status=unpaid" />
+    <StatCard label="Hutang 30 hari ke depan" value={formatRupiah(outlook.payable)} hint={`${outlook.payable_count} tagihan & biaya`} tone="negative" href="/laporan/umur-hutang" />
+    <StatCard label="Saldo kas & bank" value={formatRupiah(total)} hint={`${accounts.filter((a) => a.category === "cash_bank").length} rekening`} tone={total < 0 ? "negative" : "info"} />
+    <StatCard label="Saldo kartu kredit" value={formatRupiah(cardDebt)} hint={`${accounts.filter((a) => a.category === "credit_card").length} kartu`} tone="info" />
   </div>
-  <p class="mb-6 text-right text-xs text-muted-foreground">Saldo per {formatDate(todayISO())}. Piutang marketplace ada di Penjualan → Pesanan kanal.</p>
+  <p class="mb-6 text-right text-xs text-muted-foreground">Saldo per {formatDate(todayISO())}, kecuali disebutkan lain.</p>
 
-  <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  <Section flush>
+    <Fragment slot="actions">
+      <a
+        href={hrefWith(url, { arsip: showArchived ? null : "1" })}
+        class="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"
+        role="switch"
+        aria-checked={showArchived ? "true" : "false"}
+      >
+        <span class:list={["relative inline-block h-4 w-7 rounded-full transition-colors", showArchived ? "bg-primary" : "bg-muted-foreground/30"]}>
+          <span class:list={["absolute top-0.5 size-3 rounded-full bg-white transition-all", showArchived ? "left-3.5" : "left-0.5"]} />
+        </span>
+        Tampilkan akun arsip
+      </a>
+      <a href="/daftar-lain/transaksi?jenis=kas" class="btn btn-ghost btn-sm">Semua transaksi kas & bank</a>
+    </Fragment>
     {
-      accounts.map((account) => (
-        <a href={`/kas-bank/${account.account_id}`} class="card block p-4 transition-shadow hover:ring-foreground/25">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="truncate font-medium">{account.name}</p>
-              <p class="text-xs text-muted-foreground"><span class="font-mono">{account.code}</span> · {CATEGORY_NAME[account.category]}</p>
-            </div>
-            <LandmarkIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          </div>
-          {/* A credit card's balance is what is owed, so it is shown as a positive debt. */}
-          <p class="mt-3 text-xl font-semibold"><Money value={account.category === "credit_card" ? -account.closing : account.closing} prefix parens tone={account.category === "cash_bank" && account.closing < 0 ? "negative" : "default"} /></p>
-        </a>
-      ))
-    }
-    {writable ? <a href="/akun?baru=cash_bank" class="card grid place-items-center border-dashed p-4 text-muted-foreground transition-colors hover:text-foreground">+ Tambah rekening</a> : null}
-  </div>
-
-  <Section title="Transaksi kas & bank" description="Terima uang, kirim uang, dan transfer antar rekening" flush>
-    <Filters slot="actions" search="Cari nomor, kontak, catatan…" />
-    {
-      list.rows.length > 0 ? (
-        <DocumentTable rows={list.rows} mode="cash" showType />
+      groups.length > 0 ? (
+        <table class="tbl">
+          <thead>
+            <tr><th class="w-32">Kode akun</th><th>Nama akun</th><th class="right">Saldo rekening koran</th><th class="right">Saldo di Finance</th><th><span class="sr-only">Tindakan</span></th></tr>
+          </thead>
+          {groups.map((group) => (
+            <tbody>
+              <tr class="bg-muted/40"><td colspan="5" class="font-medium">{group.title}</td></tr>
+              {group.rows.map((a) => (
+                <tr class={a.is_active ? undefined : "text-muted-foreground"}>
+                  <td><a href={`/kas-bank/${a.account_id}`} class="rowlink font-mono text-xs">{a.code}</a></td>
+                  <td><a href={`/kas-bank/${a.account_id}`} class="rowlink">{a.name}</a>{a.is_active ? null : <span class="ml-2 text-xs">(arsip)</span>}</td>
+                  <td class="right">
+                    {a.statement_balance === null ? "–" : (
+                      <>
+                        <Money value={group.sign * a.statement_balance} parens />
+                        <span class="block text-xs text-muted-foreground">{formatDate(a.statement_date)}</span>
+                      </>
+                    )}
+                  </td>
+                  <td class="right"><Money value={group.sign * a.balance} parens tone={group.sign * a.balance < 0 ? "negative" : "default"} /></td>
+                  <td class="right whitespace-nowrap">
+                    {writable && group.sign === 1 ? <a href={`/kas-bank/${a.account_id}/rekonsiliasi`} class="btn btn-outline btn-sm">Rekonsiliasi</a> : null}
+                    <a href={`/kas-bank/${a.account_id}`} class="btn btn-ghost btn-sm">Mutasi</a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
       ) : (
-        <EmptyState title="Belum ada transaksi kas" description="Terima uang untuk pemasukan di luar penjualan (modal, bunga, pengembalian). Kirim uang untuk pengeluaran langsung. Pembayaran faktur dicatat dari halaman fakturnya.">
+        <EmptyState title="Belum ada rekening" description="Tambahkan akun kas, bank, atau kartu kredit dari Daftar Akun.">
           <LandmarkIcon slot="icon" aria-hidden="true" />
         </EmptyState>
       )
     }
-    <Pagination slot="footer" total={list.total} pageSize={PAGE_SIZE} noun="transaksi" />
   </Section>
 </App>

@@ -1,0 +1,73 @@
+---
+import { ListIcon } from "lucide-react";
+
+import DocumentTable from "@/components/DocumentTable.astro";
+import EmptyState from "@/components/EmptyState.astro";
+import Filters from "@/components/Filters.astro";
+import PageHeader from "@/components/PageHeader.astro";
+import Pagination from "@/components/Pagination.astro";
+import Section from "@/components/Section.astro";
+import Tabs from "@/components/Tabs.astro";
+import { batch } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/constants";
+import type { DocumentList, Tag } from "@/lib/types";
+import { pageOf, param } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+const TYPES: Record<string, string> = {
+  "": "sales_invoice,purchase_invoice,expense,receive_money,spend_money,transfer",
+  penjualan: "sales_invoice",
+  pembelian: "purchase_invoice",
+  biaya: "expense",
+  kas: "receive_money,spend_money,transfer",
+};
+const url = Astro.url;
+const kind = Object.hasOwn(TYPES, param(url, "jenis")) ? param(url, "jenis") : "";
+const { list, tags } = await batch<{ list: DocumentList; tags: Tag[] }>(Astro.locals, {
+  list: {
+    op: "documents.list",
+    args: {
+      types: TYPES[kind], q: param(url, "q"), tag_id: param(url, "tag"), status: param(url, "status"),
+      limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
+    },
+  },
+  tags: { op: "tags.list" },
+});
+---
+
+<App title="Transaksi">
+  <PageHeader title="Transaksi" description="Semua transaksi dalam satu daftar. Pesanan omnichannel ada di Penjualan → Pesanan kanal." back={{ href: "/daftar-lain", label: "Daftar lain" }} />
+  <Section flush>
+    <Fragment slot="actions">
+      <Tabs
+        name="jenis"
+        reset={["hal"]}
+        options={[
+          { value: "", label: "Semua" },
+          { value: "penjualan", label: "Faktur penjualan" },
+          { value: "pembelian", label: "Faktur pembelian" },
+          { value: "biaya", label: "Biaya" },
+          { value: "kas", label: "Kas & bank" },
+        ]}
+      />
+      <Filters search="Cari nomor, kontak, catatan…" keep={["jenis"]}>
+        {tags.length > 0 ? (
+          <select name="tag" class="field w-40" aria-label="Saring per tag">
+            <option value="">Semua tag</option>
+            {tags.map((tag) => <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>)}
+          </select>
+        ) : null}
+      </Filters>
+    </Fragment>
+    {
+      list.rows.length > 0 ? (
+        <DocumentTable rows={list.rows} showType showCategory />
+      ) : (
+        <EmptyState title="Tidak ada transaksi yang cocok" description="Ubah saringan atau kata pencarian.">
+          <ListIcon slot="icon" aria-hidden="true" />
+        </EmptyState>
+      )
+    }
+    <Pagination slot="footer" total={list.total} pageSize={PAGE_SIZE} noun="transaksi" />
+  </Section>
+</App>

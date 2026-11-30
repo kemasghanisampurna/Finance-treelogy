@@ -1,0 +1,20 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import TagManager from "@/islands/TagManager";
+import { query } from "@/lib/api";
+import { canWrite } from "@/lib/permissions";
+import type { Tag } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const tags = (await query<Tag[] | null>(Astro.locals, "tags.list")) ?? [];
+---
+
+<App title="Tag">
+  <PageHeader
+    title="Tag"
+    description="Pasang tag di halaman transaksi (faktur, biaya, kas & bank). Tag tidak mengubah jurnal, jadi boleh diubah kapan saja. Lihat hasilnya di Laporan → Laba rugi per tag."
+    back={{ href: "/daftar-lain", label: "Daftar lain" }}
+  />
+  <Section flush><TagManager client:load tags={tags} writable={canWrite(Astro.locals.me.role)} /></Section>
+</App>

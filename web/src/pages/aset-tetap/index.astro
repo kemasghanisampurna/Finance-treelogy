@@ -7,6 +7,7 @@ import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
 import StatCard from "@/components/StatCard.astro";
+import Tabs from "@/components/Tabs.astro";
 import ConfirmButton from "@/islands/ConfirmButton";
 import RecordForm from "@/islands/RecordForm";
 import { batch } from "@/lib/api";
@@ -14,6 +15,7 @@ import { ASSET_FIELDS } from "@/lib/fields";
 import { addMonths, formatAmount, formatDate, formatMonth, formatRupiah, startOfMonth, todayISO } from "@/lib/format";
 import { canAdmin, canWrite } from "@/lib/permissions";
 import type { AccountOption } from "@/lib/types";
+import { param } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
 type Asset = {
@@ -31,6 +33,10 @@ const { register, accounts } = await batch<{ register: { assets: Asset[]; runs: 
 });
 const { assets, runs } = register;
 const active = assets.filter((a) => a.status === "active");
+const disposed = assets.filter((a) => a.status === "disposed");
+// The tabs Jurnal has: active assets, sold/disposed ones, and the depreciation runs.
+const tab = ["aktif", "dilepas", "penyusutan"].includes(param(Astro.url, "tab")) ? param(Astro.url, "tab") : "aktif";
+const shown = tab === "dilepas" ? disposed : active;
 const thisMonth = startOfMonth(todayISO());
 // Offer the months that still need a run: after the last run, up to this month (at most a year back).
 const lastRun = runs[0]?.period ?? null;
@@ -93,13 +99,26 @@ const defaults = {
     ) : null
   }
 
-  <Section title="Daftar aset" flush>
+  <div class="mb-4">
+    <Tabs
+      name="tab"
+      fallback="aktif"
+      options={[
+        { value: "aktif", label: "Aset aktif", count: active.length },
+        { value: "dilepas", label: "Dijual / dilepas", count: disposed.length },
+        { value: "penyusutan", label: "Penyusutan", count: runs.length },
+      ]}
+    />
+  </div>
+
+  {tab !== "penyusutan" ? (
+  <Section title={tab === "dilepas" ? "Aset dijual / dilepas" : "Aset aktif"} flush>
     {
-      assets.length > 0 ? (
+      shown.length > 0 ? (
         <table class="tbl">
           <thead><tr><th>Nomor</th><th>Nama</th><th>Diperoleh</th><th class="right">Harga perolehan</th><th class="right">Per bulan</th><th class="right">Akumulasi</th><th class="right">Nilai buku</th><th>Progres</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
           <tbody>
-            {assets.map((asset) => (
+            {shown.map((asset) => (
               <tr class={asset.status === "disposed" ? "text-muted-foreground" : undefined}>
                 <td class="font-mono text-xs">{asset.asset_no}</td>
                 <td>{asset.name}{asset.status === "disposed" ? <span class="ml-2"><Badge tone="muted">Dilepas</Badge></span> : null}</td>
@@ -132,6 +151,10 @@ const defaults = {
             ))}
           </tbody>
         </table>
+      ) : tab === "dilepas" ? (
+        <EmptyState title="Belum ada aset yang dilepas" description="Aset yang dijual atau dihapus dari pemakaian akan muncul di sini.">
+          <Building2Icon slot="icon" aria-hidden="true" />
+        </EmptyState>
       ) : (
         <EmptyState title="Belum ada aset tetap" description="Daftarkan mesin, kendaraan, atau peralatan yang dipakai lebih dari setahun agar biayanya dibebankan bertahap lewat penyusutan.">
           <Building2Icon slot="icon" aria-hidden="true" />
@@ -139,10 +162,11 @@ const defaults = {
       )
     }
   </Section>
+  ) : null}
 
   {
-    runs.length > 0 ? (
-      <Section title="Riwayat penyusutan" class="mt-6" flush>
+    tab === "penyusutan" && runs.length > 0 ? (
+      <Section title="Riwayat penyusutan" flush>
         <table class="tbl">
           <thead><tr><th>Bulan</th><th class="right">Aset</th><th class="right">Jumlah</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
           <tbody>
@@ -157,6 +181,10 @@ const defaults = {
           </tbody>
         </table>
       </Section>
+    ) : tab === "penyusutan" ? (
+      <EmptyState title="Belum ada penyusutan" description="Jalankan penyusutan bulanan dari tombol di atas setelah aset didaftarkan.">
+        <Building2Icon slot="icon" aria-hidden="true" />
+      </EmptyState>
     ) : null
   }
 </App>

@@ -1,0 +1,14 @@
+---
+import ByContact from "@/components/reports/ByContact.astro";
+import App from "@/layouts/App.astro";
+---
+
+<App title="Pembelian per supplier">
+  <ByContact
+    title="Pembelian per Supplier"
+    description="Faktur pembelian per supplier dalam periode ini."
+    types="purchase_invoice"
+    contactLabel="Supplier"
+    empty="Tidak ada faktur pembelian pada periode ini."
+  />
+</App>

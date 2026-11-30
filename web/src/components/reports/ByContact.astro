@@ -1,0 +1,63 @@
+---
+/** Documents of one kind in a period, totalled per contact (sales per customer, purchases per vendor). */
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatAmount } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+
+interface Props {
+  title: string;
+  description: string;
+  types: string;
+  contactLabel: string;
+  /** Where a contact's documents are listed, e.g. "/kontak". */
+  empty: string;
+}
+const { title, description, types, contactLabel, empty } = Astro.props;
+type Row = { contact_id: string | null; name: string; count: number; subtotal: number; tax: number; total: number; paid: number; balance: number };
+const range = rangeOf(Astro.url);
+const rows = (await query<Row[] | null>(Astro.locals, "reports.documents_by_contact", { types, from: range.from, to: range.to })) ?? [];
+const sum = (key: "count" | "subtotal" | "tax" | "total" | "paid" | "balance") => rows.reduce((s, r) => s + Number(r[key]), 0);
+---
+
+<Report
+  title={title}
+  period={describeRange(range)}
+  description={description}
+  csv={{
+    columns: [
+      { key: "name", label: contactLabel }, { key: "count", label: "Jumlah transaksi" }, { key: "subtotal", label: "Subtotal" },
+      { key: "tax", label: "Pajak" }, { key: "total", label: "Total" }, { key: "paid", label: "Dibayar" }, { key: "balance", label: "Sisa" },
+    ],
+    rows,
+  }}
+>
+  <Filters slot="controls" range={range} />
+  {
+    rows.length > 0 ? (
+      <table class="tbl tbl-tight">
+        <thead><tr><th>{contactLabel}</th><th class="right">Transaksi</th><th class="right">Subtotal</th><th class="right">Pajak</th><th class="right">Total</th><th class="right">Dibayar</th><th class="right">Sisa</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr>
+              <td class="max-w-md truncate">{r.contact_id ? <a href={`/kontak/${r.contact_id}`} class="rowlink">{r.name}</a> : r.name}</td>
+              <td class="right num">{formatAmount(r.count)}</td>
+              <td class="right"><Money value={r.subtotal} dash /></td>
+              <td class="right"><Money value={r.tax} dash /></td>
+              <td class="right"><Money value={r.total} /></td>
+              <td class="right"><Money value={r.paid} dash /></td>
+              <td class="right"><Money value={r.balance} dash /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><td>Total</td><td class="right num">{formatAmount(sum("count"))}</td><td class="right"><Money value={sum("subtotal")} /></td><td class="right"><Money value={sum("tax")} /></td><td class="right"><Money value={sum("total")} /></td><td class="right"><Money value={sum("paid")} /></td><td class="right"><Money value={sum("balance")} /></td></tr>
+        </tfoot>
+      </table>
+    ) : (
+      <p class="p-8 text-center text-muted-foreground">{empty}</p>
+    )
+  }
+</Report>

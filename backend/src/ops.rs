@@ -187,6 +187,112 @@ pub static OPS: &[Op] = &[
     read("reports.inventory", "
         select coalesce(jsonb_agg(to_jsonb(i) order by i.kind, i.sku), '[]'::jsonb)
           from public.fin_inventory_summary(nullif($1->>'as_of', '')::date) i"),
+    // Every account that moved or carries a balance, with its lines in the period.
+    // Capped at 3000 lines: a month of channel orders is thousands of lines, and the
+    // per-account ledger (/akun/<id>) pages through any account in full.
+    read("reports.general_ledger", "
+        with acc as (
+          select b.account_id, b.code, b.name, b.normal_balance, b.opening, b.debit, b.credit, b.closing
+            from public.fin_account_balances(($1->>'from')::date, ($1->>'to')::date) b
+           where (b.opening <> 0 or b.debit <> 0 or b.credit <> 0)
+             and (nullif($1->>'account_id', '') is null or b.account_id = ($1->>'account_id')::uuid)
+        ),
+        ln as (
+          select l.id, l.account_id, l.date, e.id as entry_id, e.entry_no, e.source,
+                 coalesce(nullif(l.description, ''), e.memo) as description, l.debit, l.credit
+            from public.fin_journal_lines l
+            join public.fin_journal_entries e on e.id = l.entry_id
+           where not l.is_void
+             and l.date >= ($1->>'from')::date and l.date <= ($1->>'to')::date
+             and l.account_id in (select account_id from acc)
+           order by l.date, l.id
+           limit 3001
+        )
+        select jsonb_build_object(
+                 'truncated', (select count(*) from ln) > 3000,
+                 'accounts', coalesce((
+                   select jsonb_agg(jsonb_build_object(
+                            'account_id', a.account_id, 'code', a.code, 'name', a.name,
+                            'normal_balance', a.normal_balance, 'opening', a.opening, 'debit', a.debit,
+                            'credit', a.credit, 'closing', a.closing,
+                            'lines', coalesce((
+                              select jsonb_agg(jsonb_build_object(
+                                       'date', x.date, 'entry_id', x.entry_id, 'entry_no', x.entry_no, 'source', x.source,
+                                       'description', x.description, 'debit', x.debit, 'credit', x.credit) order by x.date, x.id)
+                                from (select * from ln order by date, id limit 3000) x
+                               where x.account_id = a.account_id), '[]'::jsonb)) order by a.code)
+                     from acc a), '[]'::jsonb))"),
+    // Equity accounts plus the profit that has not been closed into them.
+    read("reports.equity_changes", "
+        with b as (select * from public.fin_account_balances(($1->>'from')::date, ($1->>'to')::date))
+        select jsonb_build_object(
+                 'accounts', coalesce((
+                   select jsonb_agg(jsonb_build_object(
+                            'account_id', account_id, 'code', code, 'name', name, 'opening', -opening,
+                            'increase', credit, 'decrease', debit, 'closing', -closing) order by code)
+                     from b where class = 'equity' and (opening <> 0 or debit <> 0 or credit <> 0)), '[]'::jsonb),
+                 'profit_opening', (select coalesce(-sum(opening), 0) from b where class in ('income', 'expense')),
+                 'profit_period', (select coalesce(sum(credit - debit), 0) from b where class in ('income', 'expense')))"),
+    // Invoices, bills or expenses in the period, per contact.
+    read("reports.documents_by_contact", "
+        select coalesce(jsonb_agg(to_jsonb(x) order by x.total desc, x.name), '[]'::jsonb)
+          from (select d.contact_id, coalesce(c.name, '(tanpa kontak)') as name, count(*) as count,
+                       sum(d.subtotal) as subtotal, sum(d.tax_total) as tax, sum(d.total) as total,
+                       sum(d.amount_paid) as paid, sum(d.balance_due) as balance
+                  from public.fin_documents d
+                  left join public.fin_contacts c on c.id = d.contact_id
+                 where d.doc_type = any (string_to_array($1->>'types', ','))
+                   and d.status <> 'void'
+                   and d.date >= ($1->>'from')::date and d.date <= ($1->>'to')::date
+                 group by d.contact_id, c.name) x"),
+    // Document lines in the period, per product (lines without one are grouped by account).
+    read("reports.lines_by_product", "
+        select coalesce(jsonb_agg(to_jsonb(x) order by x.amount desc), '[]'::jsonb)
+          from (select coalesce(p.sku, a.code) as code, coalesce(p.name, a.name) as name, p.unit,
+                       (p.id is not null) as is_product, count(distinct d.id) as documents,
+                       sum(l.qty) as qty, sum(l.amount) as amount,
+                       round(sum(l.amount) / nullif(sum(l.qty), 0), 2) as avg_price
+                  from public.fin_document_lines l
+                  join public.fin_documents d on d.id = l.document_id
+                  join public.fin_accounts a on a.id = l.account_id
+                  left join public.fin_products p on p.id = l.product_id
+                 where d.doc_type = any (string_to_array($1->>'types', ','))
+                   and d.status <> 'void'
+                   and d.date >= ($1->>'from')::date and d.date <= ($1->>'to')::date
+                 group by p.id, p.sku, p.name, p.unit, a.code, a.name) x"),
+    // Expense lines in the period: totals per expense account and the lines themselves.
+    read("reports.expense_details", "
+        with f as (
+          select d.id, d.doc_no, d.date, d.status, coalesce(c.name, '') as contact_name,
+                 a.code as account_code, a.name as account_name, l.description, l.amount, l.tax_amount, l.line_no
+            from public.fin_document_lines l
+            join public.fin_documents d on d.id = l.document_id
+            join public.fin_accounts a on a.id = l.account_id
+            left join public.fin_contacts c on c.id = d.contact_id
+           where d.doc_type = 'expense' and d.status <> 'void'
+             and d.date >= ($1->>'from')::date and d.date <= ($1->>'to')::date
+        )
+        select jsonb_build_object(
+                 'total', (select count(*) from f),
+                 'by_account', coalesce((
+                   select jsonb_agg(to_jsonb(y) order by y.amount desc)
+                     from (select account_code, account_name, count(*) as lines, sum(amount) as amount, sum(tax_amount) as tax
+                             from f group by account_code, account_name) y), '[]'::jsonb),
+                 'rows', coalesce((
+                   select jsonb_agg(to_jsonb(x) order by x.date desc, x.doc_no desc, x.line_no)
+                     from (select * from f order by date desc, doc_no desc, line_no limit 2000) x), '[]'::jsonb))"),
+    // What falls due in the next 30 days (overdue included), for the cash & bank cards.
+    read("cash.outlook", "
+        with t as (select (now() at time zone 'Asia/Jakarta')::date as today)
+        select jsonb_build_object(
+                 'receivable_count', count(d.id) filter (where d.doc_type = 'sales_invoice'),
+                 'receivable', coalesce(sum(d.balance_due) filter (where d.doc_type = 'sales_invoice'), 0),
+                 'payable_count', count(d.id) filter (where d.doc_type in ('purchase_invoice', 'expense')),
+                 'payable', coalesce(sum(d.balance_due) filter (where d.doc_type in ('purchase_invoice', 'expense')), 0))
+          from t
+          left join public.fin_documents d
+            on d.status in ('open', 'partial') and d.cash_account_id is null
+           and coalesce(d.due_date, d.date) <= t.today + 30"),
 
     /* ------------------------------------------------------------- contacts */
     cached("contacts.options", &[Tag::Contacts], "
@@ -270,6 +376,51 @@ pub static OPS: &[Op] = &[
           from public.fin_products p where p.id = ($1->>'id')::uuid"),
     write("product.delete", &[Tag::Products], done!("public.fin_delete_product(($1->>'id')::uuid)")),
     write("inventory.adjust", &[], "select to_jsonb(public.fin_adjust_inventory($1))"),
+
+    /* ----------------------------------------------------------------- tags */
+    read("tags.list", "
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'id', t.id, 'name', t.name, 'is_active', t.is_active,
+                 'documents', (select count(*) from public.fin_document_tags dt where dt.tag_id = t.id))
+                 order by t.is_active desc, lower(t.name)), '[]'::jsonb)
+          from public.fin_tags t"),
+    write("tag.save", &[], "select to_jsonb(public.fin_save_tag($1))"),
+    write("tag.delete", &[], done!("public.fin_delete_tag(($1->>'id')::uuid)")),
+    write("document.tags", &[], done!(
+        "public.fin_set_document_tags(($1->>'id')::uuid, coalesce(array(select jsonb_array_elements_text(coalesce($1->'tag_ids', '[]'::jsonb))::uuid), '{}'))")),
+    // Income and expense booked by tagged documents, per tag. A document with two
+    // tags counts in both: tags slice the books, they do not partition them.
+    read("reports.pl_by_tag", "
+        with x as (
+          select dt.tag_id, d.id as document_id, c.key as category, l.credit - l.debit as amount
+            from public.fin_document_tags dt
+            join public.fin_documents d on d.id = dt.document_id and d.status <> 'void'
+            join public.fin_journal_lines l on l.entry_id = d.journal_entry_id and not l.is_void
+            join public.fin_accounts a on a.id = l.account_id
+            join public.fin_account_categories c on c.key = a.category
+           where c.class in ('income', 'expense')
+             and l.date >= ($1->>'from')::date and l.date <= ($1->>'to')::date
+        ),
+        -- Every tagged document of the period counts, also one that only moves the balance
+        -- sheet (seed bought into inventory): it carries the tag all the same.
+        n as (
+          select dt.tag_id, count(*) as documents
+            from public.fin_document_tags dt
+            join public.fin_documents d on d.id = dt.document_id and d.status <> 'void'
+           where d.date >= ($1->>'from')::date and d.date <= ($1->>'to')::date
+           group by dt.tag_id
+        )
+        select coalesce(jsonb_agg(to_jsonb(y) order by y.name), '[]'::jsonb)
+          from (select t.id, t.name, t.is_active,
+                       coalesce((select n.documents from n where n.tag_id = t.id), 0) as documents,
+                       coalesce(sum(x.amount) filter (where x.category in ('revenue', 'other_income')), 0) as income,
+                       coalesce(-sum(x.amount) filter (where x.category = 'cogs'), 0) as cogs,
+                       coalesce(-sum(x.amount) filter (where x.category in ('expense', 'other_expense')), 0) as expense,
+                       coalesce(sum(x.amount), 0) as net
+                  from public.fin_tags t left join x on x.tag_id = t.id
+                 group by t.id, t.name, t.is_active
+                having t.is_active or count(x.document_id) > 0
+                    or exists (select 1 from n where n.tag_id = t.id)) y"),
 
     /* ---------------------------------------------------- taxes & settings */
     cached("taxes.list", &[Tag::Taxes, Tag::Accounts], "
@@ -359,6 +510,8 @@ pub static OPS: &[Op] = &[
              and (nullif($1->>'contact_id', '') is null or d.contact_id = ($1->>'contact_id')::uuid)
              and (nullif($1->>'account_id', '') is null
                   or d.cash_account_id = ($1->>'account_id')::uuid or d.to_account_id = ($1->>'account_id')::uuid)
+             and (nullif($1->>'tag_id', '') is null
+                  or exists (select 1 from public.fin_document_tags dt where dt.document_id = d.id and dt.tag_id = ($1->>'tag_id')::uuid))
              and (coalesce($1->>'q', '') = ''
                   or d.doc_no ilike '%' || ($1->>'q') || '%' or d.reference ilike '%' || ($1->>'q') || '%'
                   or d.memo ilike '%' || ($1->>'q') || '%' or c.name ilike '%' || ($1->>'q') || '%')
@@ -367,7 +520,13 @@ pub static OPS: &[Op] = &[
                  'total', (select count(*) from f),
                  'sum', (select coalesce(sum(total), 0) from f where status <> 'void'),
                  'rows', coalesce((
-                   select jsonb_agg(to_jsonb(x))
+                   -- Category (first line's account) and tags are looked up for the page only.
+                   select jsonb_agg(to_jsonb(x) || jsonb_build_object(
+                            'category', (select a.name from public.fin_document_lines l join public.fin_accounts a on a.id = l.account_id
+                                          where l.document_id = x.id order by l.line_no limit 1),
+                            'tags', coalesce((select jsonb_agg(t.name order by lower(t.name))
+                                                from public.fin_document_tags dt join public.fin_tags t on t.id = dt.tag_id
+                                               where dt.document_id = x.id), '[]'::jsonb)) order by x.date desc, x.doc_no desc)
                      from (select * from f order by date desc, doc_no desc
                             limit least(coalesce(nullif($1->>'limit', '')::int, 50), 500)
                            offset coalesce(nullif($1->>'offset', '')::int, 0)) x), '[]'::jsonb))"),
@@ -382,6 +541,9 @@ pub static OPS: &[Op] = &[
                  'cash_account_id', d.cash_account_id, 'cash_account_name', ca.code || ' ' || ca.name,
                  'to_account_id', d.to_account_id, 'to_account_name', ta.code || ' ' || ta.name,
                  'created_by_name', (select coalesce(nullif(m.full_name, ''), m.email) from public.fin_members m where m.user_id = d.created_by),
+                 'tag_list', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) order by lower(t.name))
+                                     from public.fin_document_tags dt join public.fin_tags t on t.id = dt.tag_id
+                                    where dt.document_id = d.id), '[]'::jsonb),
                  'lines', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'line_no', l.line_no, 'product_id', l.product_id, 'sku', p.sku, 'product_name', p.name,

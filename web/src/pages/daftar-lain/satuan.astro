@@ -1,0 +1,26 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import Section from "@/components/Section.astro";
+import { query } from "@/lib/api";
+import { formatAmount } from "@/lib/format";
+import type { ProductOption } from "@/lib/types";
+import App from "@/layouts/App.astro";
+
+const products = (await query<ProductOption[] | null>(Astro.locals, "products.options")) ?? [];
+const units = [...products.reduce((map, p) => map.set(p.unit, (map.get(p.unit) ?? 0) + 1), new Map<string, number>())]
+  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+---
+
+<App title="Satuan">
+  <PageHeader title="Satuan" description="Satuan yang dipakai produk. Satuan diisi di halaman produk; daftar ini merangkumnya." back={{ href: "/daftar-lain", label: "Daftar lain" }} />
+  <Section flush>
+    <table class="tbl">
+      <thead><tr><th>Satuan</th><th class="right">Produk</th></tr></thead>
+      <tbody>
+        {units.map(([unit, count]) => (
+          <tr><td>{unit}</td><td class="right num">{formatAmount(count)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  </Section>
+</App>

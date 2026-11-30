@@ -2,8 +2,8 @@
 /** Summary cards + filterable list for one family of documents (bills, expenses). */
 import { batch } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/constants";
-import { formatRupiah } from "@/lib/format";
-import type { DocType, DocumentList, DocumentStats } from "@/lib/types";
+import { addDays, formatRupiah, todayISO } from "@/lib/format";
+import type { DocType, DocumentList, DocumentStats, Tag } from "@/lib/types";
 import { pageOf, param } from "@/lib/url";
 
 import DocumentTable from "./DocumentTable.astro";
@@ -22,24 +22,41 @@ interface Props {
   paidLabel: string;
   emptyTitle: string;
   emptyDescription: string;
+  /** Show each document's category (first line's account), as Jurnal does for expenses. */
+  showCategory?: boolean;
+  /**
+   * Third card shows everything recorded in the last 30 days instead of what was paid.
+   * Expenses are mostly paid on the spot, which never shows up as a later payment.
+   */
+  recentCard?: string;
 }
-const { types, contactLabel, noun, paidLabel, emptyTitle, emptyDescription } = Astro.props;
+const { types, contactLabel, noun, paidLabel, emptyTitle, emptyDescription, showCategory = false, recentCard } = Astro.props;
 const url = Astro.url;
-const filtered = Boolean(param(url, "status") || param(url, "q"));
+const filtered = Boolean(param(url, "status") || param(url, "q") || param(url, "tag"));
 
-const { stats, list } = await batch<{ stats: DocumentStats; list: DocumentList }>(Astro.locals, {
+const { stats, list, tags, recent } = await batch<{ stats: DocumentStats; list: DocumentList; tags: Tag[]; recent?: DocumentList }>(Astro.locals, {
   stats: { op: "documents.stats", args: { types: types.join(",") } },
   list: {
     op: "documents.list",
-    args: { types: types.join(","), status: param(url, "status"), q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE },
+    args: {
+      types: types.join(","), status: param(url, "status"), q: param(url, "q"), tag_id: param(url, "tag"),
+      limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
+    },
   },
+  tags: { op: "tags.list" },
+  ...(recentCard ? { recent: { op: "documents.list", args: { types: types.join(","), from: addDays(todayISO(), -30), limit: 1 } } } : {}),
 });
+const tagOptions = tags.filter((tag) => tag.is_active || tag.id === param(url, "tag"));
 ---
 
 <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   <StatCard label="Belum dibayar" value={formatRupiah(stats.open_amount)} hint={`${stats.open_count} ${noun}`} href={`${url.pathname}?status=unpaid`} />
   <StatCard label="Lewat jatuh tempo" value={formatRupiah(stats.overdue_amount)} hint={`${stats.overdue_count} ${noun}`} tone={stats.overdue_count > 0 ? "negative" : "default"} href={`${url.pathname}?status=overdue`} />
-  <StatCard label={paidLabel} value={formatRupiah(stats.paid_30d)} />
+  {recent && recentCard ? (
+    <StatCard label={recentCard} value={formatRupiah(recent.sum)} hint={`${recent.total} ${noun}`} />
+  ) : (
+    <StatCard label={paidLabel} value={formatRupiah(stats.paid_30d)} />
+  )}
   <StatCard label="Bulan ini" value={formatRupiah(stats.month_total)} hint={`${stats.month_count} ${noun}`} />
 </div>
 
@@ -55,11 +72,20 @@ const { stats, list } = await batch<{ stats: DocumentStats; list: DocumentList }
         { value: "void", label: "Dibatalkan" },
       ]}
     />
-    <Filters search={`Cari nomor, ${contactLabel.toLowerCase()}, catatan…`} keep={["status"]} />
+    <Filters search={`Cari nomor, ${contactLabel.toLowerCase()}, catatan…`} keep={["status"]}>
+      {
+        tagOptions.length > 0 ? (
+          <select name="tag" class="field w-40" aria-label="Saring per tag">
+            <option value="">Semua tag</option>
+            {tagOptions.map((tag) => <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>)}
+          </select>
+        ) : null
+      }
+    </Filters>
   </Fragment>
   {
     list.rows.length > 0 ? (
-      <DocumentTable rows={list.rows} contactLabel={contactLabel} />
+      <DocumentTable rows={list.rows} contactLabel={contactLabel} showCategory={showCategory} />
     ) : (
       <EmptyState title={filtered ? `Tidak ada ${noun} yang cocok` : emptyTitle} description={filtered ? "Ubah saringan atau kata pencarian." : emptyDescription}>
         <slot name="empty-action" />

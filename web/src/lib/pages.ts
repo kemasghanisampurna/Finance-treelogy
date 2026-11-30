@@ -2,7 +2,7 @@
 import type { APIContext } from "astro";
 
 import { UUID_RE, batch } from "./api";
-import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOption, Tax } from "./types";
+import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOption, Tag, Tax } from "./types";
 
 type Locals = APIContext["locals"];
 
@@ -25,13 +25,14 @@ export async function loadDocument(
   locals: Locals,
   id: string | undefined,
   types: DocType[],
-): Promise<{ doc: DocumentDetail; accounts: AccountOption[] } | null> {
+): Promise<{ doc: DocumentDetail; accounts: AccountOption[]; tags: Tag[] } | null> {
   if (!id || !UUID_RE.test(id)) return null;
-  const { doc, accounts } = await batch<{ doc: DocumentDetail | null; accounts: AccountOption[] }>(locals, {
+  const { doc, accounts, tags } = await batch<{ doc: DocumentDetail | null; accounts: AccountOption[]; tags: Tag[] }>(locals, {
     doc: { op: "documents.get", args: { id } },
     accounts: { op: "accounts.options" },
+    tags: { op: "tags.list" },
   });
-  return doc && types.includes(doc.doc_type) ? { doc, accounts } : null;
+  return doc && types.includes(doc.doc_type) ? { doc, accounts, tags } : null;
 }
 
 /** A document together with the form pick-lists, for edit pages. */

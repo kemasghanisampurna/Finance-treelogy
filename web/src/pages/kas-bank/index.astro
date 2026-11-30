@@ -8,9 +8,10 @@ import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Pagination from "@/components/Pagination.astro";
 import Section from "@/components/Section.astro";
+import StatCard from "@/components/StatCard.astro";
 import { batch } from "@/lib/api";
 import { CATEGORY_NAME, PAGE_SIZE } from "@/lib/constants";
-import { formatRupiah, todayISO } from "@/lib/format";
+import { formatDate, formatRupiah, todayISO } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
 import type { AccountBalance, DocumentList } from "@/lib/types";
 import { pageOf, param } from "@/lib/url";
@@ -18,8 +19,10 @@ import App from "@/layouts/App.astro";
 
 const url = Astro.url;
 const writable = canWrite(Astro.locals.me.role);
-const { balances, list } = await batch<{ balances: AccountBalance[]; list: DocumentList }>(Astro.locals, {
+type Outlook = { receivable_count: number; receivable: number; payable_count: number; payable: number };
+const { balances, list, outlook } = await batch<{ balances: AccountBalance[]; list: DocumentList; outlook: Outlook }>(Astro.locals, {
   balances: { op: "balances", args: { to: todayISO() } },
+  outlook: { op: "cash.outlook" },
   list: {
     op: "documents.list",
     args: { types: "receive_money,spend_money,transfer", q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE },
@@ -27,6 +30,9 @@ const { balances, list } = await batch<{ balances: AccountBalance[]; list: Docum
 });
 const accounts = balances.filter((b) => (b.category === "cash_bank" || b.category === "credit_card") && (b.is_active || b.closing !== 0));
 const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a) => sum + a.closing, 0);
+const cards = accounts.filter((a) => a.category === "credit_card");
+// A credit card balance is what is owed: shown as a positive debt.
+const cardDebt = -cards.reduce((sum, a) => sum + a.closing, 0);
 ---
 
 <App title="Kas & Bank">
@@ -43,6 +49,14 @@ const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a)
       }
     </Fragment>
   </PageHeader>
+
+  <div class="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <StatCard label="Piutang 30 hari ke depan" value={formatRupiah(outlook.receivable)} hint={`${outlook.receivable_count} faktur, termasuk yang lewat jatuh tempo`} href="/penjualan?status=unpaid" />
+    <StatCard label="Hutang 30 hari ke depan" value={formatRupiah(outlook.payable)} hint={`${outlook.payable_count} tagihan & biaya`} href="/laporan/umur-hutang" />
+    <StatCard label="Saldo kas & bank" value={formatRupiah(total)} hint={`${accounts.filter((a) => a.category === "cash_bank").length} rekening`} tone={total < 0 ? "negative" : "default"} />
+    <StatCard label="Saldo kartu kredit" value={formatRupiah(cardDebt)} hint={`${cards.length} kartu`} />
+  </div>
+  <p class="mb-6 text-right text-xs text-muted-foreground">Saldo per {formatDate(todayISO())}. Piutang marketplace ada di Penjualan → Pesanan kanal.</p>
 
   <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     {

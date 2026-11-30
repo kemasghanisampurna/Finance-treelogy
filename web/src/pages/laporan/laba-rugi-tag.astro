@@ -1,0 +1,45 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatAmount } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = { id: string; name: string; is_active: boolean; documents: number; income: number; cogs: number; expense: number; net: number };
+const range = rangeOf(Astro.url);
+const rows = (await query<Row[] | null>(Astro.locals, "reports.pl_by_tag", { from: range.from, to: range.to })) ?? [];
+---
+
+<App title="Laba rugi per tag">
+  <Report
+    title="Laba Rugi per Tag"
+    period={describeRange(range)}
+    description="Pendapatan dan beban dari transaksi bertag (faktur, biaya, kas). Transaksi dengan dua tag dihitung di keduanya; pesanan omnichannel tidak bertag, lihat Penjualan per Kanal."
+    csv={{ columns: [{ key: "name", label: "Tag" }, { key: "documents", label: "Transaksi" }, { key: "income", label: "Pendapatan" }, { key: "cogs", label: "HPP" }, { key: "expense", label: "Beban" }, { key: "net", label: "Laba (rugi)" }], rows }}
+  >
+    <Filters slot="controls" range={range} />
+    {
+      rows.length > 0 ? (
+        <table class="tbl tbl-tight">
+          <thead><tr><th>Tag</th><th class="right">Transaksi</th><th class="right">Pendapatan</th><th class="right">HPP</th><th class="right">Beban</th><th class="right">Laba (rugi)</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td>{r.name}{r.is_active ? null : <span class="ml-1 text-xs text-muted-foreground">(arsip)</span>}</td>
+                <td class="right num">{formatAmount(r.documents)}</td>
+                <td class="right"><Money value={r.income} dash /></td>
+                <td class="right"><Money value={r.cogs} dash /></td>
+                <td class="right"><Money value={r.expense} dash /></td>
+                <td class="right"><Money value={r.net} parens /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="p-8 text-center text-muted-foreground">Belum ada tag. Buat tag di Daftar Lain → Tag, lalu pasang di transaksi.</p>
+      )
+    }
+  </Report>
+</App>

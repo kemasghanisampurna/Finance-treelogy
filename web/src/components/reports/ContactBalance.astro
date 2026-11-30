@@ -1,0 +1,56 @@
+---
+/** What each customer owes us, or what we owe each vendor, on one date (Jurnal's customer/vendor balance). */
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { formatAmount, formatDate, todayISO } from "@/lib/format";
+import { asOf } from "@/lib/url";
+
+interface Props {
+  kind: "receivable" | "payable";
+}
+const { kind } = Astro.props;
+type Row = { contact_id: string | null; contact_name: string; items: number; not_due: number; total: number };
+const date = asOf(Astro.url, todayISO());
+const rows = ((await query<Row[] | null>(Astro.locals, "reports.aging_summary", { kind, as_of: date })) ?? [])
+  .slice()
+  .sort((a, b) => Number(b.total) - Number(a.total));
+const receivable = kind === "receivable";
+const title = receivable ? "Saldo Pelanggan" : "Saldo Supplier";
+const contactLabel = receivable ? "Pelanggan" : "Supplier";
+const agingHref = receivable ? "/laporan/umur-piutang" : "/laporan/umur-hutang";
+const total = rows.reduce((s, r) => s + Number(r.total), 0);
+const overdue = rows.reduce((s, r) => s + Number(r.total) - Number(r.not_due), 0);
+---
+
+<Report
+  title={title}
+  period={`Per ${formatDate(date)}`}
+  description={receivable
+    ? "Sisa tagihan setiap pelanggan, termasuk dana yang masih ditahan marketplace. Klik nama untuk rincian per faktur."
+    : "Sisa hutang ke setiap supplier dari faktur pembelian dan biaya yang belum dibayar. Klik nama untuk rinciannya."}
+  csv={{ columns: [{ key: "contact_name", label: contactLabel }, { key: "items", label: "Jumlah tagihan" }, { key: "not_due", label: "Belum jatuh tempo" }, { key: "total", label: "Saldo" }], rows }}
+>
+  <Filters slot="controls"><input type="date" name="per" value={date} class="field w-40" aria-label="Per tanggal" /></Filters>
+  {
+    rows.length > 0 ? (
+      <table class="tbl tbl-tight">
+        <thead><tr><th>{contactLabel}</th><th class="right">Tagihan terbuka</th><th class="right">Lewat jatuh tempo</th><th class="right">Saldo</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr>
+              <td class="max-w-md truncate">{r.contact_id ? <a href={`${agingHref}?kontak=${r.contact_id}&per=${date}`} class="rowlink">{r.contact_name}</a> : r.contact_name}</td>
+              <td class="right num">{formatAmount(r.items)}</td>
+              <td class="right"><Money value={Number(r.total) - Number(r.not_due)} dash /></td>
+              <td class="right"><Money value={r.total} /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot><tr><td>Total</td><td class="right num">{formatAmount(rows.reduce((s, r) => s + Number(r.items), 0))}</td><td class="right"><Money value={overdue} /></td><td class="right"><Money value={total} /></td></tr></tfoot>
+      </table>
+    ) : (
+      <p class="p-8 text-center text-muted-foreground">{receivable ? "Tidak ada piutang terbuka pada tanggal ini." : "Tidak ada hutang terbuka pada tanggal ini."}</p>
+    )
+  }
+</Report>

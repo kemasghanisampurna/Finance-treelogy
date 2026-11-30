@@ -8,5 +8,5 @@ if (!found) return Astro.rewrite("/404");
 ---
 
 <App title={`Faktur ${found.doc.doc_no}`}>
-  <DocumentView doc={found.doc} accounts={found.accounts} />
+  <DocumentView doc={found.doc} accounts={found.accounts} tags={found.tags} />
 </App>

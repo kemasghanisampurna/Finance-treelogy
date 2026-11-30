@@ -1,0 +1,69 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { docHref } from "@/lib/constants";
+import { describeRange, formatAmount, formatDate } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type ByAccount = { account_code: string; account_name: string; lines: number; amount: number; tax: number };
+type Line = { id: string; doc_no: string; date: string; contact_name: string; account_code: string; account_name: string; description: string; amount: number; tax_amount: number };
+type Data = { total: number; by_account: ByAccount[]; rows: Line[] };
+const range = rangeOf(Astro.url);
+const data = (await query<Data | null>(Astro.locals, "reports.expense_details", { from: range.from, to: range.to })) ?? { total: 0, by_account: [], rows: [] };
+const total = data.by_account.reduce((s, r) => s + Number(r.amount), 0);
+---
+
+<App title="Rincian biaya">
+  <Report
+    title="Rincian Biaya"
+    period={describeRange(range)}
+    description="Biaya per kategori (akun beban) dan setiap baris biayanya, sebelum pajak."
+    csv={{
+      columns: [{ key: "date", label: "Tanggal" }, { key: "doc_no", label: "Nomor" }, { key: "account_code", label: "Kode akun" }, { key: "account_name", label: "Kategori" }, { key: "contact_name", label: "Penerima" }, { key: "description", label: "Deskripsi" }, { key: "amount", label: "Jumlah" }, { key: "tax_amount", label: "Pajak" }],
+      rows: data.rows,
+    }}
+  >
+    <Filters slot="controls" range={range} />
+    {
+      data.by_account.length > 0 ? (
+        <>
+          <table class="tbl tbl-tight">
+            <thead><tr><th>Kategori</th><th class="right">Baris</th><th class="right">Jumlah</th><th class="right">Porsi</th></tr></thead>
+            <tbody>
+              {data.by_account.map((r) => (
+                <tr>
+                  <td><span class="font-mono text-xs text-muted-foreground">{r.account_code}</span> {r.account_name}</td>
+                  <td class="right num">{formatAmount(r.lines)}</td>
+                  <td class="right"><Money value={r.amount} /></td>
+                  <td class="right num">{total === 0 ? "–" : `${((Number(r.amount) / total) * 100).toFixed(1).replace(".", ",")}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td>Total</td><td class="right num">{formatAmount(data.total)}</td><td class="right"><Money value={total} /></td><td /></tr></tfoot>
+          </table>
+          <h3 class="border-t px-4 pt-5 pb-2 text-sm font-medium">Rincian per baris{data.rows.length < data.total ? ` (${formatAmount(data.rows.length)} dari ${formatAmount(data.total)} terbaru)` : ""}</h3>
+          <table class="tbl tbl-tight">
+            <thead><tr><th>Tanggal</th><th>Nomor</th><th>Kategori</th><th>Penerima</th><th>Deskripsi</th><th class="right">Jumlah</th></tr></thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr>
+                  <td class="whitespace-nowrap">{formatDate(r.date)}</td>
+                  <td><a href={docHref("expense", r.id)} class="rowlink font-mono text-xs">{r.doc_no}</a></td>
+                  <td class="max-w-56 truncate">{r.account_name}</td>
+                  <td class="max-w-48 truncate">{r.contact_name || "–"}</td>
+                  <td class="max-w-64 truncate text-muted-foreground">{r.description || "–"}</td>
+                  <td class="right"><Money value={r.amount} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : (
+        <p class="p-8 text-center text-muted-foreground">Tidak ada biaya pada periode ini.</p>
+      )
+    }
+  </Report>
+</App>

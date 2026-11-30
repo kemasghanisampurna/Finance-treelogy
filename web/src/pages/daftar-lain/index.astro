@@ -1,0 +1,29 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import App from "@/layouts/App.astro";
+
+/** Jurnal's "Other lists": the small lists that support the books. */
+const items = [
+  { href: "/daftar-lain/tag", title: "Tag", text: "Label untuk memilah transaksi per lokasi atau lini usaha (Farm 1, Website, …)." },
+  { href: "/daftar-lain/transaksi", title: "Transaksi", text: "Semua transaksi dalam satu daftar: faktur, biaya, dan kas & bank." },
+  { href: "/pengaturan?tab=tutup-buku", title: "Tutup buku", text: "Kunci periode yang sudah dilaporkan agar tidak berubah lagi." },
+  { href: "/pengaturan?tab=pajak", title: "Pajak", text: "Tarif pajak yang dipakai di faktur penjualan dan pembelian." },
+  { href: "/daftar-lain/satuan", title: "Satuan", text: "Satuan produk yang dipakai (pcs, botol, kg, …)." },
+  { href: "/pengaturan?tab=kanal", title: "Kanal penjualan", text: "Marketplace dan toko online beserta akun piutang dan biayanya." },
+  { href: "/pengaturan?tab=pemetaan", title: "Pemetaan akun", text: "Akun bawaan untuk penjualan, HPP, persediaan, dan pajak otomatis." },
+];
+---
+
+<App title="Daftar lain">
+  <PageHeader title="Daftar Lain" description="Daftar pendukung pembukuan." />
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {
+      items.map((item) => (
+        <a href={item.href} class="card block p-4 transition-shadow hover:ring-foreground/25">
+          <p class="font-medium">{item.title}</p>
+          <p class="mt-1 text-muted-foreground">{item.text}</p>
+        </a>
+      ))
+    }
+  </div>
+</App>

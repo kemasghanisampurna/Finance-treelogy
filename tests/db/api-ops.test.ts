@@ -1,0 +1,235 @@
+/**
+ * Every read operation of the API (backend/src/ops.rs), run the way production
+ * runs it: one `fin__api` call as a signed-in member, under row level security.
+ *
+ * The statements live in Rust as string literals, so nothing else would catch a
+ * typo, a missing column or a privilege the API role lacks until a page broke.
+ * The new reports are also checked against figures worked out by hand.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { accountId, createDb, createMember, one, rpc, type Db } from "./harness";
+
+type Op = { name: string; sql: string };
+
+/** The read operations declared in ops.rs, as (name, statement). */
+function readOps(): Op[] {
+  const source = readFileSync(join(process.cwd(), "backend", "src", "ops.rs"), "utf8");
+  const pattern = /\b(?:read|cached)\(\s*"([^"]+)",(?:\s*&\[[^\]]*\],)?\s*"((?:[^"\\]|\\.)*)"\s*\)/gs;
+  return [...source.matchAll(pattern)].map((m) => ({ name: m[1], sql: m[2].replace(/\\(.)/g, "$1") }));
+}
+
+let db: Db;
+let viewer: string;
+let bank: string;
+const json = (value: unknown) => JSON.stringify(value);
+
+/** ISO date n days from today in the business time zone (negative = past). */
+function day(offset: number): string {
+  return new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** One fin__api call exactly as the backend makes it: session user fin_app, verified claims. */
+async function viaApi<T>(claims: unknown, sql: string, args: unknown): Promise<T> {
+  await db.exec("set session authorization fin_app");
+  try {
+    const row = await one<{ result: T }>(db, "select public.fin__api($1::jsonb, $2, $3::jsonb) as result", [
+      json(claims), sql, json(args),
+    ]);
+    return row.result;
+  } finally {
+    await db.exec("reset role; set session authorization postgres; select set_config('request.jwt.claims', '', false);");
+  }
+}
+
+async function call<T = unknown>(name: string, args: Record<string, unknown>): Promise<T> {
+  const op = readOps().find((o) => o.name === name);
+  if (!op) throw new Error(`no read operation ${name}`);
+  return viaApi<T>({ sub: viewer, role: "authenticated" }, op.sql, args);
+}
+
+beforeAll(async () => {
+  db = await createDb();
+  await rpc(db, "fin_save_settings", json({ books_start_date: day(-60) }));
+  viewer = await createMember(db, "pembaca@example.test", "viewer");
+  bank = await accountId(db, "1-10002");
+
+  // Capital in, a sale on credit, a bill, and two expenses (one paid, one owed).
+  await rpc(db, "fin_save_journal", json({
+    date: day(-40), memo: "Setoran modal",
+    lines: [{ account_id: bank, debit: 10_000_000 }, { account_id: await accountId(db, "3-30000"), credit: 10_000_000 }],
+  }));
+  const customer = await rpc<string>(db, "fin_save_contact", json({ name: "Toko Hijau", is_customer: true }));
+  const supplier = await rpc<string>(db, "fin_save_contact", json({ name: "Tani Makmur", is_supplier: true }));
+  await rpc(db, "fin_save_document", json({
+    doc_type: "sales_invoice", date: day(-10), due_date: day(5), contact_id: customer,
+    lines: [{ account_id: await accountId(db, "4-40000"), description: "Daun kelor", qty: 2, unit_price: 500_000 }],
+  }));
+  await rpc(db, "fin_save_document", json({
+    doc_type: "purchase_invoice", date: day(-9), due_date: day(20), contact_id: supplier,
+    lines: [{ account_id: await accountId(db, "1-10200"), description: "Bibit", qty: 4, unit_price: 100_000 }],
+  }));
+  await rpc(db, "fin_save_document", json({
+    doc_type: "expense", date: day(-8), cash_account_id: bank,
+    lines: [{ account_id: await accountId(db, "6-60100"), description: "Iklan", qty: 1, unit_price: 300_000 }],
+  }));
+  await rpc(db, "fin_save_document", json({
+    doc_type: "expense", date: day(-7), contact_id: supplier, due_date: day(60),
+    lines: [{ account_id: await accountId(db, "6-60100"), description: "Iklan lanjutan", qty: 1, unit_price: 200_000 }],
+  }));
+});
+
+describe("every read operation", () => {
+  it("runs as a member under row level security", async () => {
+    const ops = readOps();
+    expect(ops.length).toBeGreaterThan(40);
+    const args = {
+      from: day(-60), to: day(0), as_of: day(0), statement_date: day(0), account_id: bank,
+      types: "sales_invoice,purchase_invoice,expense", kind: "receivable", direction: "in",
+    };
+    const failures: string[] = [];
+    for (const op of ops) {
+      try {
+        await call(op.name, args);
+      } catch (error) {
+        failures.push(`${op.name}: ${(error as Error).message}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
+describe("reports added for parity with Mekari Jurnal", () => {
+  const period = () => ({ from: day(-60), to: day(0) });
+
+  it("general ledger lists each account that moved, with its lines", async () => {
+    type Gl = { truncated: boolean; accounts: { code: string; debit: number; credit: number; lines: { debit: number }[] }[] };
+    const gl = await call<Gl>("reports.general_ledger", period());
+    expect(gl.truncated).toBe(false);
+    const cash = gl.accounts.find((a) => a.code === "1-10002");
+    expect(cash?.debit).toBe(10_000_000);
+    expect(cash?.credit).toBe(300_000);
+    expect(cash?.lines).toHaveLength(2);
+    const one = await call<Gl>("reports.general_ledger", { ...period(), account_id: bank });
+    expect(one.accounts.map((a) => a.code)).toEqual(["1-10002"]);
+  });
+
+  it("changes in equity carry the capital and the period's profit", async () => {
+    type Eq = { accounts: { code: string; increase: number; closing: number }[]; profit_opening: number; profit_period: number };
+    const eq = await call<Eq>("reports.equity_changes", period());
+    expect(eq.accounts.find((a) => a.code === "3-30000")?.closing).toBe(10_000_000);
+    // 1,000,000 sales − 300,000 − 200,000 expenses.
+    expect(eq.profit_period).toBe(500_000);
+    expect(eq.profit_opening).toBe(0);
+  });
+
+  it("sales per customer and purchases per vendor", async () => {
+    type Row = { name: string; count: number; total: number; balance: number };
+    const sales = await call<Row[]>("reports.documents_by_contact", { ...period(), types: "sales_invoice" });
+    expect(sales).toEqual([expect.objectContaining({ name: "Toko Hijau", count: 1, total: 1_000_000, balance: 1_000_000 })]);
+    const bills = await call<Row[]>("reports.documents_by_contact", { ...period(), types: "purchase_invoice" });
+    expect(bills[0]).toMatchObject({ name: "Tani Makmur", total: 400_000 });
+  });
+
+  it("purchases per product fall back to the account for lines without one", async () => {
+    type Row = { code: string; is_product: boolean; qty: number; amount: number; avg_price: number };
+    const rows = await call<Row[]>("reports.lines_by_product", { ...period(), types: "purchase_invoice" });
+    expect(rows).toEqual([expect.objectContaining({ code: "1-10200", is_product: false, qty: 4, amount: 400_000, avg_price: 100_000 })]);
+  });
+
+  it("expense details group by expense account", async () => {
+    type Ex = { total: number; by_account: { account_code: string; amount: number; lines: number }[]; rows: unknown[] };
+    const ex = await call<Ex>("reports.expense_details", period());
+    expect(ex.total).toBe(2);
+    expect(ex.by_account).toEqual([expect.objectContaining({ account_code: "6-60100", amount: 500_000, lines: 2 })]);
+    expect(ex.rows).toHaveLength(2);
+  });
+
+  it("the cash outlook counts what falls due within 30 days", async () => {
+    const outlook = await call<Record<string, number>>("cash.outlook", {});
+    expect(outlook).toMatchObject({ receivable_count: 1, receivable: 1_000_000, payable_count: 1, payable: 400_000 });
+  });
+
+  it("an expense list row names its category", async () => {
+    type List = { rows: { doc_no: string; category: string }[] };
+    const list = await call<List>("documents.list", { types: "expense" });
+    expect(list.rows.map((r) => r.category)).toEqual(["Gaji & Tunjangan", "Gaji & Tunjangan"]);
+  });
+});
+
+/** The write operations declared in ops.rs, with `done!(...)` expanded as the macro does. */
+function writeOps(): Op[] {
+  const source = readFileSync(join(process.cwd(), "backend", "src", "ops.rs"), "utf8");
+  const unescape = (s: string) => s.replace(/\\(.)/g, "$1");
+  const ops: Op[] = [];
+  const plain = /\bwrite\(\s*"([^"]+)",\s*&\[[^\]]*\],\s*"((?:[^"\\]|\\.)*)"\s*\)/gs;
+  for (const m of source.matchAll(plain)) ops.push({ name: m[1], sql: unescape(m[2]) });
+  const done = /\bwrite\(\s*"([^"]+)",\s*&\[[^\]]*\],\s*done!\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*\)/gs;
+  for (const m of source.matchAll(done)) {
+    ops.push({ name: m[1], sql: `select jsonb_build_object('ok', true, 'result', (${unescape(m[2])})::text)` });
+  }
+  return ops;
+}
+
+async function write<T = unknown>(name: string, args: Record<string, unknown>, as: string): Promise<T> {
+  const op = writeOps().find((o) => o.name === name);
+  if (!op) throw new Error(`no write operation ${name}`);
+  return viaApi<T>({ sub: as, role: "authenticated" }, op.sql, args);
+}
+
+describe("tags", () => {
+  let accountant: string;
+  let farm1: string;
+  let farm2: string;
+
+  beforeAll(async () => {
+    accountant = await createMember(db, "akuntan@example.test", "accountant");
+  });
+
+  it("an accountant creates tags; a duplicate name or a viewer is refused", async () => {
+    farm1 = await write<string>("tag.save", { name: "Farm 1" }, accountant);
+    farm2 = await write<string>("tag.save", { name: "Farm 2" }, accountant);
+    await expect(write("tag.save", { name: "farm 1" }, accountant)).rejects.toThrow(/sudah ada/);
+    await expect(write("tag.save", { name: "Website" }, viewer)).rejects.toThrow(/Akses ditolak/);
+  });
+
+  it("tags a document, filters the list by tag and shows the tags", async () => {
+    type List = { total: number; rows: { id: string; doc_no: string; tags: string[] }[] };
+    const all = await call<List>("documents.list", { types: "expense" });
+    const [newest, older] = all.rows;
+    await write("document.tags", { id: newest.id, tag_ids: [farm2, farm1] }, accountant);
+    await write("document.tags", { id: older.id, tag_ids: [farm1] }, accountant);
+    const tagged = await call<List>("documents.list", { types: "expense", tag_id: farm2 });
+    expect(tagged.rows.map((r) => r.id)).toEqual([newest.id]);
+    expect(tagged.rows[0].tags).toEqual(["Farm 1", "Farm 2"]);
+    const doc = await call<{ tag_list: { name: string }[] }>("documents.get", { id: newest.id });
+    expect(doc.tag_list.map((t) => t.name)).toEqual(["Farm 1", "Farm 2"]);
+    // Replacing the set removes what is no longer in it.
+    await write("document.tags", { id: newest.id, tag_ids: [farm2] }, accountant);
+    expect((await call<List>("documents.list", { types: "expense", tag_id: farm1 })).rows.map((r) => r.id)).toEqual([older.id]);
+    await expect(write("document.tags", { id: newest.id, tag_ids: [] }, viewer)).rejects.toThrow(/Akses ditolak/);
+  });
+
+  it("profit & loss per tag counts each tagged document's income and expense", async () => {
+    type Row = { name: string; documents: number; income: number; expense: number; net: number };
+    const rows = await call<Row[]>("reports.pl_by_tag", { from: day(-60), to: day(0) });
+    // Expenses dated day(-8) = 300,000 (Farm 1) and day(-7) = 200,000 (Farm 2).
+    expect(rows).toEqual([
+      expect.objectContaining({ name: "Farm 1", documents: 1, income: 0, expense: 300_000, net: -300_000 }),
+      expect.objectContaining({ name: "Farm 2", documents: 1, income: 0, expense: 200_000, net: -200_000 }),
+    ]);
+  });
+
+  it("a tag in use cannot be deleted, only archived", async () => {
+    await expect(write("tag.delete", { id: farm1 }, accountant)).rejects.toThrow(/Arsipkan/);
+    await write("tag.save", { id: farm1, name: "Farm 1", is_active: false }, accountant);
+    const tags = await call<{ name: string; is_active: boolean; documents: number }[]>("tags.list", {});
+    expect(tags).toEqual([
+      expect.objectContaining({ name: "Farm 2", is_active: true, documents: 1 }),
+      expect.objectContaining({ name: "Farm 1", is_active: false, documents: 1 }),
+    ]);
+    const unused = await write<string>("tag.save", { name: "Sementara" }, accountant);
+    await write("tag.delete", { id: unused }, accountant);
+  });
+});

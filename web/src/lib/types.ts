@@ -132,6 +132,9 @@ export type DocumentListRow = {
   cash_account_name: string | null;
   to_account_id: string | null;
   to_account_name: string | null;
+  /** Account of the first line (an expense's category). */
+  category?: string | null;
+  tags?: string[];
 };
 
 export type DocumentList = { total: number; sum: number; rows: DocumentListRow[] };
@@ -202,7 +205,10 @@ export type DocumentDetail = Omit<DocumentListRow, "cash_account_name" | "to_acc
     reference: string; account_name: string;
   }[];
   journal: JournalEntry | null;
+  tag_list?: { id: string; name: string }[];
 };
+
+export type Tag = { id: string; name: string; is_active: boolean; documents: number };
 
 export type DocumentStats = {
   open_count: number;

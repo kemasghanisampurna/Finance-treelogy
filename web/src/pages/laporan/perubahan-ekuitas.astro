@@ -1,0 +1,60 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Account = { account_id: string; code: string; name: string; opening: number; increase: number; decrease: number; closing: number };
+type Data = { accounts: Account[]; profit_opening: number; profit_period: number };
+const range = rangeOf(Astro.url);
+const data = (await query<Data | null>(Astro.locals, "reports.equity_changes", { from: range.from, to: range.to })) ?? { accounts: [], profit_opening: 0, profit_period: 0 };
+const opening = data.accounts.reduce((s, a) => s + a.opening, 0) + data.profit_opening;
+const closing = data.accounts.reduce((s, a) => s + a.closing, 0) + data.profit_opening + data.profit_period;
+const csvRows = [
+  ...data.accounts.map((a) => ({ name: `${a.code} ${a.name}`, opening: a.opening, increase: a.increase, decrease: a.decrease, closing: a.closing })),
+  { name: "Laba ditahan (belum ditutup)", opening: data.profit_opening, increase: 0, decrease: 0, closing: data.profit_opening },
+  { name: "Laba bersih periode ini", opening: 0, increase: Math.max(data.profit_period, 0), decrease: Math.max(-data.profit_period, 0), closing: data.profit_period },
+];
+---
+
+<App title="Perubahan ekuitas">
+  <Report
+    title="Laporan Perubahan Ekuitas"
+    period={describeRange(range)}
+    narrow
+    description="Pergerakan modal dan laba dalam periode: saldo awal, penambahan, pengurangan, dan saldo akhir."
+    csv={{ columns: [{ key: "name", label: "Komponen" }, { key: "opening", label: "Saldo awal" }, { key: "increase", label: "Penambahan" }, { key: "decrease", label: "Pengurangan" }, { key: "closing", label: "Saldo akhir" }], rows: csvRows }}
+  >
+    <Filters slot="controls" range={range} />
+    <table class="tbl tbl-tight">
+      <thead><tr><th>Komponen</th><th class="right">Saldo awal</th><th class="right">Penambahan</th><th class="right">Pengurangan</th><th class="right">Saldo akhir</th></tr></thead>
+      <tbody>
+        {data.accounts.map((a) => (
+          <tr>
+            <td><a href={`/akun/${a.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{a.code}</span> {a.name}</a></td>
+            <td class="right"><Money value={a.opening} parens /></td>
+            <td class="right"><Money value={a.increase} dash /></td>
+            <td class="right"><Money value={a.decrease} dash /></td>
+            <td class="right"><Money value={a.closing} parens /></td>
+          </tr>
+        ))}
+        <tr>
+          <td>Laba ditahan (belum ditutup ke modal)</td>
+          <td class="right"><Money value={data.profit_opening} parens /></td><td class="right">–</td><td class="right">–</td>
+          <td class="right"><Money value={data.profit_opening} parens /></td>
+        </tr>
+        <tr>
+          <td>Laba bersih periode ini</td>
+          <td class="right">–</td>
+          <td class="right"><Money value={Math.max(data.profit_period, 0)} dash /></td>
+          <td class="right"><Money value={Math.max(-data.profit_period, 0)} dash /></td>
+          <td class="right"><Money value={data.profit_period} parens /></td>
+        </tr>
+      </tbody>
+      <tfoot><tr><td>Total ekuitas</td><td class="right"><Money value={opening} parens /></td><td /><td /><td class="right"><Money value={closing} parens /></td></tr></tfoot>
+    </table>
+  </Report>
+</App>

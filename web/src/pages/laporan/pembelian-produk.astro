@@ -1,0 +1,47 @@
+---
+import Filters from "@/components/Filters.astro";
+import Money from "@/components/Money.astro";
+import Report from "@/components/Report.astro";
+import { query } from "@/lib/api";
+import { describeRange, formatAmount, formatQty } from "@/lib/format";
+import { rangeOf } from "@/lib/url";
+import App from "@/layouts/App.astro";
+
+type Row = { code: string; name: string; unit: string | null; is_product: boolean; documents: number; qty: number; amount: number; avg_price: number | null };
+const range = rangeOf(Astro.url);
+const rows = (await query<Row[] | null>(Astro.locals, "reports.lines_by_product", { types: "purchase_invoice", from: range.from, to: range.to })) ?? [];
+const total = rows.reduce((s, r) => s + Number(r.amount), 0);
+---
+
+<App title="Pembelian per produk">
+  <Report
+    title="Pembelian per Produk"
+    period={describeRange(range)}
+    description="Baris faktur pembelian per produk, sebelum pajak. Baris tanpa produk dikelompokkan per akunnya."
+    csv={{ columns: [{ key: "code", label: "Kode" }, { key: "name", label: "Nama" }, { key: "documents", label: "Faktur" }, { key: "qty", label: "Kuantitas" }, { key: "unit", label: "Satuan" }, { key: "avg_price", label: "Harga rata-rata" }, { key: "amount", label: "Jumlah" }], rows }}
+  >
+    <Filters slot="controls" range={range} />
+    {
+      rows.length > 0 ? (
+        <table class="tbl tbl-tight">
+          <thead><tr><th>Kode</th><th>Nama</th><th class="right">Faktur</th><th class="right">Kuantitas</th><th class="right">Harga rata-rata</th><th class="right">Jumlah</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td class="font-mono text-xs">{r.code}</td>
+                <td class="max-w-md truncate">{r.name}{r.is_product ? null : <span class="ml-1 text-xs text-muted-foreground">(akun)</span>}</td>
+                <td class="right num">{formatAmount(r.documents)}</td>
+                <td class="right num">{formatQty(r.qty)}{r.unit ? <span class="ml-1 text-xs text-muted-foreground">{r.unit}</span> : null}</td>
+                <td class="right"><Money value={r.avg_price ?? 0} dash /></td>
+                <td class="right"><Money value={r.amount} /></td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td colspan="5">Total</td><td class="right"><Money value={total} /></td></tr></tfoot>
+        </table>
+      ) : (
+        <p class="p-8 text-center text-muted-foreground">Tidak ada pembelian pada periode ini.</p>
+      )
+    }
+  </Report>
+</App>

@@ -1,5 +1,5 @@
 import {
-  BanknoteIcon, BookOpenTextIcon, Building2Icon, ChartColumnIcon, LandmarkIcon, LayoutDashboardIcon,
+  BanknoteIcon, BookOpenTextIcon, ListChecksIcon, Building2Icon, ChartColumnIcon, LandmarkIcon, LayoutDashboardIcon,
   ListTreeIcon, PackageIcon, ReceiptTextIcon, SettingsIcon, ShoppingBagIcon, ShoppingCartIcon, UsersIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -31,6 +31,7 @@ export const NAV: NavGroup[] = [
       { href: "/kontak", label: "Kontak", icon: UsersIcon },
       { href: "/produk", label: "Produk", icon: PackageIcon },
       { href: "/aset-tetap", label: "Aset Tetap", icon: Building2Icon },
+      { href: "/daftar-lain", label: "Daftar Lain", icon: ListChecksIcon },
     ],
   },
   {

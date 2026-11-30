@@ -7,10 +7,11 @@ import { PencilIcon, PrinterIcon } from "lucide-react";
 
 import ConfirmButton from "@/islands/ConfirmButton";
 import PaymentDialog from "@/islands/PaymentDialog";
+import TagPicker from "@/islands/TagPicker";
 import { DOC_META, docHref } from "@/lib/constants";
 import { formatAmount, formatDate, formatDateTime, formatQty, todayISO } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
-import type { AccountOption, DocumentDetail } from "@/lib/types";
+import type { AccountOption, DocumentDetail, Tag } from "@/lib/types";
 
 import Badge from "./Badge.astro";
 import DetailList from "./DetailList.astro";
@@ -23,11 +24,15 @@ import Section from "./Section.astro";
 interface Props {
   doc: DocumentDetail;
   accounts: AccountOption[];
+  tags?: Tag[];
 }
-const { doc, accounts } = Astro.props;
+const { doc, accounts, tags = [] } = Astro.props;
+const docTags = doc.tag_list ?? [];
 const me = Astro.locals.me;
 const meta = DOC_META[doc.doc_type];
 const editable = canWrite(me.role) && doc.status !== "void";
+// Tags do not touch the ledger, so a closed period does not stop them; a voided document does.
+const taggable = editable;
 const locked = Boolean(me.lockDate) && doc.date <= me.lockDate!;
 const payable = editable && (doc.status === "open" || doc.status === "partial") && !doc.cash_account_id;
 const isTransfer = doc.doc_type === "transfer";
@@ -96,6 +101,18 @@ const details = [
 
 <div class="space-y-6">
   <Section><DetailList items={details} /></Section>
+
+  {
+    docTags.length > 0 || taggable ? (
+      <Section title="Tag">
+        <div class="flex flex-wrap items-center gap-2">
+          {docTags.map((tag) => <span class="rounded-md bg-muted px-2 py-0.5 text-sm">{tag.name}</span>)}
+          {docTags.length === 0 ? <span class="text-muted-foreground">Belum ada tag.</span> : null}
+          {taggable ? <TagPicker client:idle documentId={doc.id} selected={docTags} tags={tags} /> : null}
+        </div>
+      </Section>
+    ) : null
+  }
 
   {
     isTransfer ? (

@@ -16,7 +16,7 @@ import { batch } from "@/lib/api";
 import { ORDER_STAGE, PAGE_SIZE } from "@/lib/constants";
 import { formatAmount, formatDate, formatRupiah } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
-import type { Channel, ChannelOrders, DocumentList, DocumentStats } from "@/lib/types";
+import type { Channel, ChannelOrders, DocumentList, DocumentStats, Tag } from "@/lib/types";
 import { pageOf, param, rangeOf } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
@@ -35,7 +35,7 @@ const offset = (page - 1) * PAGE_SIZE;
 const writable = canWrite(me.role);
 
 // Each tab asks only for what it shows, in one round trip.
-const data = await batch<{ channels: Channel[]; stats?: DocumentStats; invoices?: DocumentList; orders?: ChannelOrders; settlements?: Settlements }>(
+const data = await batch<{ channels: Channel[]; stats?: DocumentStats; invoices?: DocumentList; tags?: Tag[]; orders?: ChannelOrders; settlements?: Settlements }>(
   Astro.locals,
   {
     channels: { op: "channels.list" },
@@ -44,8 +44,9 @@ const data = await batch<{ channels: Channel[]; stats?: DocumentStats; invoices?
           stats: { op: "documents.stats", args: { types: "sales_invoice" } },
           invoices: {
             op: "documents.list",
-            args: { types: "sales_invoice", status: param(url, "status"), q: param(url, "q"), limit: PAGE_SIZE, offset },
+            args: { types: "sales_invoice", status: param(url, "status"), q: param(url, "q"), tag_id: param(url, "tag"), limit: PAGE_SIZE, offset },
           },
+          tags: { op: "tags.list" },
         }
       : {}),
     ...(tab === "pesanan"
@@ -118,7 +119,16 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
                 { value: "void", label: "Dibatalkan" },
               ]}
             />
-            <Filters search="Cari nomor, pelanggan, catatan…" keep={["tab", "status"]} />
+            <Filters search="Cari nomor, pelanggan, catatan…" keep={["tab", "status"]}>
+              {(data.tags ?? []).some((tag) => tag.is_active) ? (
+                <select name="tag" class="field w-40" aria-label="Saring per tag">
+                  <option value="">Semua tag</option>
+                  {(data.tags ?? []).filter((tag) => tag.is_active || tag.id === param(url, "tag")).map((tag) => (
+                    <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>
+                  ))}
+                </select>
+              ) : null}
+            </Filters>
           </Fragment>
           {data.invoices.rows.length > 0 ? (
             <DocumentTable rows={data.invoices.rows} contactLabel="Pelanggan" />

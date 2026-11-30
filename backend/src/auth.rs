@@ -591,7 +591,7 @@ impl Auth {
         match response.status().as_u16() {
             200..=299 => Ok(()),
             401 | 403 => Err(AppError::Forbidden("You may not add attachments.".to_owned())),
-            413 => Err(AppError::Rule("The file is larger than 10 MB.".to_owned())),
+            413 => Err(AppError::Rule("The file is larger than 20 MB.".to_owned())),
             415 => Err(AppError::Rule(
                 "Files can be Excel, Word, PDF, JPG, PNG, CSV or ZIP.".to_owned(),
             )),

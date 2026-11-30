@@ -2,17 +2,19 @@ import { FileIcon, FileImageIcon, FileSpreadsheetIcon, FileTextIcon, PaperclipIc
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { compressFile, formatBytes } from "@/lib/compress";
+
 import { Spinner } from "./ui";
 
-export type Attachment = { id: string; file_name: string; mime_type: string; size_bytes: number };
+export type Attachment = { id: string; file_name: string; mime_type: string; size_bytes: number; original_bytes?: number; stored_bytes?: number };
 export type OwnerType = "document" | "journal" | "payment" | "asset" | "contact" | "product";
 
-/** What Jurnal accepts: Excel, Word, PDF, JPG, PNG, ZIP (and CSV), 10 MB each, 5 per transaction. */
-export const ACCEPT = ".pdf,.jpg,.jpeg,.png,.zip,.xls,.xlsx,.csv,.doc,.docx";
+/** What Jurnal accepts: Excel, Word, PDF, JPG, PNG, ZIP (and CSV, WebP), up to 20 MB each, 5 per transaction. */
+export const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.zip,.xls,.xlsx,.csv,.doc,.docx";
 export const MAX_FILES = 5;
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 
-const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+const size = formatBytes;
 function Icon({ mime }: { mime: string }) {
   const cls = "size-4 shrink-0 text-muted-foreground";
   if (mime.startsWith("image/")) return <FileImageIcon className={cls} aria-hidden="true" />;
@@ -25,25 +27,38 @@ function Icon({ mime }: { mime: string }) {
 export function checkFiles(files: File[], already: number): string | null {
   if (already + files.length > MAX_FILES) return `At most ${MAX_FILES} files per transaction.`;
   const big = files.find((f) => f.size > MAX_BYTES);
-  if (big) return `${big.name} is larger than 10 MB.`;
+  if (big) return `${big.name} is larger than 20 MB.`;
   return null;
 }
 
-/** Uploads files to a saved transaction; reports each failure and returns how many made it. */
+/**
+ * Compresses each file (see lib/compress), uploads it to a saved transaction,
+ * reports each failure and returns how many made it.
+ */
 export async function uploadFiles(ownerType: OwnerType, ownerId: string, files: File[]): Promise<number> {
   let done = 0;
-  for (const file of files) {
-    const params = new URLSearchParams({ owner_type: ownerType, owner_id: ownerId, name: file.name });
+  let before = 0;
+  let after = 0;
+  for (const picked of files) {
+    const { file, originalName, originalBytes } = await compressFile(picked);
+    const params = new URLSearchParams({
+      owner_type: ownerType, owner_id: ownerId, name: file.name,
+      original_name: originalName, original_bytes: String(originalBytes),
+    });
     const response = await fetch(`/api/files?${params}`, {
       method: "POST", body: file, credentials: "same-origin",
       headers: { "content-type": file.type || "application/octet-stream", "x-requested-with": "fin" },
     }).catch(() => null);
-    if (response?.ok) done++;
-    else {
+    if (response?.ok) {
+      done++;
+      before += originalBytes;
+      after += file.size;
+    } else {
       const body = await response?.json().catch(() => null);
       toast.error(`${file.name}: ${body?.error ?? "could not be uploaded."}`);
     }
   }
+  if (done && after < before) toast.message(`Compressed ${formatBytes(before)} to ${formatBytes(after)} (${Math.round((1 - after / before) * 100)}% smaller), same quality.`);
   return done;
 }
 
@@ -63,7 +78,7 @@ function DropZone({ onFiles, disabled, busy }: { onFiles: (files: File[]) => voi
       <span className="text-muted-foreground">or drag &amp; drop here</span>
       <input ref={input} type="file" multiple accept={ACCEPT} className="sr-only" tabIndex={-1}
         onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
-      <p className="w-full text-xs text-muted-foreground">Excel, Word, PDF, JPG, PNG, CSV or ZIP · up to {MAX_FILES} files, 10 MB each.</p>
+      <p className="w-full text-xs text-muted-foreground">Excel, Word, PDF, JPG, PNG, CSV or ZIP · up to {MAX_FILES} files, 20 MB each · compressed automatically, same quality.</p>
     </div>
   );
 }
@@ -127,7 +142,10 @@ export default function Attachments({ ownerType, ownerId, initial, writable }: {
             <li key={item.id} className="flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm">
               <Icon mime={item.mime_type} />
               <a href={`/api/files/${item.id}`} target="_blank" rel="noopener" className="min-w-0 flex-1 truncate font-medium hover:underline">{item.file_name}</a>
-              <span className="shrink-0 text-xs text-muted-foreground">{size(item.size_bytes)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground" title={item.original_bytes && item.original_bytes > item.size_bytes ? `Compressed from ${size(item.original_bytes)}` : undefined}>
+                {size(item.size_bytes)}
+                {item.original_bytes && item.original_bytes > item.size_bytes * 1.05 ? <span className="ml-1 text-positive">−{Math.round((1 - item.size_bytes / item.original_bytes) * 100)}%</span> : null}
+              </span>
               {writable ? (
                 <button type="button" className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-muted hover:text-negative" aria-label={`Remove ${item.file_name}`} onClick={() => remove(item)}>
                   <Trash2Icon className="size-4" aria-hidden="true" />

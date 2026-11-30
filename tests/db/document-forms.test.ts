@@ -150,4 +150,59 @@ describe("currencies, as Jurnal's", () => {
     const one1 = (await one<{ id: string }>(db, "select id from public.fin_attachments where path = 't/1.pdf'")).id;
     expect(await rpc(db, "fin_delete_attachment", one1)).toBe("t/1.pdf");
   });
+
+  it("records how an attachment was compressed, up to 20 MB (migration 27)", async () => {
+    const owner = (await one<{ id: string }>(db, "select id from public.fin_documents order by created_at desc limit 1")).id;
+    const id = await rpc<string>(db, "fin_add_attachment", json({
+      owner_type: "document", owner_id: owner, path: "t/scan.webp", file_name: "scan.webp", mime_type: "image/webp",
+      size_bytes: 900_000, stored_bytes: 900_000, encoding: "", original_name: "scan.jpg", original_bytes: 4_200_000,
+    }));
+    const row = await one<Record<string, string>>(db, "select encoding, stored_bytes::text, original_name, original_bytes::text from public.fin_attachments where id = $1", [id]);
+    expect(row).toEqual({ encoding: "", stored_bytes: "900000", original_name: "scan.jpg", original_bytes: "4200000" });
+    const csv = await rpc<string>(db, "fin_add_attachment", json({
+      owner_type: "document", owner_id: owner, path: "t/big.csv", file_name: "big.csv", mime_type: "text/csv",
+      size_bytes: 20 * 1024 * 1024, stored_bytes: 1_100_000, encoding: "zstd",
+    }));
+    expect((await one<{ encoding: string }>(db, "select encoding from public.fin_attachments where id = $1", [csv])).encoding).toBe("zstd");
+    await expect(rpc(db, "fin_add_attachment", json({
+      owner_type: "document", owner_id: owner, path: "t/huge.pdf", file_name: "huge.pdf", size_bytes: 20 * 1024 * 1024 + 1,
+    }))).rejects.toThrow(/size_bytes_check/);
+  });
+});
+
+describe("expense totals and account currency, as Jurnal's (migration 28)", () => {
+  it("adds journal entries on expense accounts to the expense cards, but not to their counts", async () => {
+    const before = await rpc<Record<string, number>>(db, "fin_document_stats", "{expense}");
+    await rpc(db, "fin_save_journal", json({
+      date: day(0), memo: "Gaji via jurnal",
+      lines: [
+        { account_id: await accountId(db, "62.05.01"), debit: 1_000_000, credit: 0 },
+        { account_id: await accountId(db, "11.02.04"), debit: 0, credit: 1_000_000 },
+      ],
+    }));
+    // A mistyped future date is not "this month".
+    await rpc(db, "fin_save_document", json({
+      doc_type: "expense", date: "2028-10-27", cash_account_id: await accountId(db, "11.02.04"),
+      lines: [{ account_id: await accountId(db, "62.05.01"), description: "Typo year", qty: 1, unit_price: 53_000 }],
+    }));
+    const after = await rpc<Record<string, number>>(db, "fin_document_stats", "{expense}");
+    expect(Number(after.journal_month) - Number(before.journal_month)).toBe(1_000_000);
+    expect(Number(after.journal_recent) - Number(before.journal_recent)).toBe(1_000_000);
+    expect(Number(after.month_count)).toBe(Number(before.month_count));
+    expect(Number(after.recent_total)).toBe(Number(before.recent_total));
+    const bills = await rpc<Record<string, number>>(db, "fin_document_stats", "{purchase_invoice}");
+    expect(Number(bills.journal_month)).toBe(0);
+  });
+
+  it("keeps a bank account's currency, fixed once it has transactions", async () => {
+    const cny = await one<{ currency: string }>(db, "select currency from public.fin_accounts where code = '11.02.06'");
+    expect(cny.currency).toBe("CNY");
+    const id = await rpc<string>(db, "fin_save_account", json({ code: "11.02.90", name: "Bank USD 2", category: "cash_bank", currency: "USD" }));
+    expect((await one<{ currency: string }>(db, "select currency from public.fin_accounts where id = $1", [id])).currency).toBe("USD");
+    await expect(rpc(db, "fin_save_account", json({ code: "62.99.90", name: "Beban USD", category: "expense", currency: "USD" })))
+      .rejects.toThrow(/Only cash & bank/);
+    const bca = await one<{ id: string }>(db, "select id from public.fin_accounts where code = '11.02.04'");
+    await expect(rpc(db, "fin_save_account", json({ id: bca.id, code: "11.02.04", name: "BCA", category: "cash_bank", currency: "USD" })))
+      .rejects.toThrow(/cannot be changed/);
+  });
 });

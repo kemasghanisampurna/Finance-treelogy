@@ -5,7 +5,7 @@
  */
 import { batch } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/constants";
-import { addDays, formatAmount, formatRupiah, todayISO } from "@/lib/format";
+import { formatAmount, formatRupiah } from "@/lib/format";
 import type { DocType, DocumentList, DocumentStats, Tag } from "@/lib/types";
 import { pageOf, param } from "@/lib/url";
 
@@ -32,7 +32,7 @@ const url = Astro.url;
 const filtered = Boolean(param(url, "status") || param(url, "q") || param(url, "tag") || param(url, "category"));
 
 type Category = { id: string; code: string; name: string; documents: number };
-const { stats, list, tags, categories, recent } = await batch<{ stats: DocumentStats; list: DocumentList; tags?: Tag[]; categories?: Category[]; recent?: DocumentList }>(Astro.locals, {
+const { stats, list, tags, categories } = await batch<{ stats: DocumentStats; list: DocumentList; tags?: Tag[]; categories?: Category[] }>(Astro.locals, {
   stats: { op: "documents.stats", args: { types: types.join(",") } },
   list: {
     op: "documents.list",
@@ -43,7 +43,6 @@ const { stats, list, tags, categories, recent } = await batch<{ stats: DocumentS
   },
   // Expenses filter by category, as Jurnal's expense list does; the others by tag.
   ...(showCategory ? { categories: { op: "documents.categories", args: { types: types.join(",") } } } : { tags: { op: "tags.list" } }),
-  ...(variant === "expense" ? { recent: { op: "documents.list", args: { types: types.join(","), from: addDays(todayISO(), -30), limit: 1 } } } : {}),
 });
 const tagOptions = (tags ?? []).filter((tag) => tag.is_active || tag.id === param(url, "tag"));
 const category = param(url, "category");
@@ -60,8 +59,9 @@ const status = param(url, "status");
       </>
     ) : (
       <>
-        <StatCard label="Expenses this month" value={formatRupiah(stats.month_total)} hint={`${formatAmount(stats.month_count)} ${noun}`} tone="info" />
-        <StatCard label="Expenses in the last 30 days" value={formatRupiah(recent?.sum ?? 0)} hint={`${formatAmount(recent?.total ?? 0)} ${noun}`} tone="info" />
+        {/* As Jurnal: the totals add journal entries posted to expense accounts; the counts are of expenses. */}
+        <StatCard label="Expenses this month" value={formatRupiah(Number(stats.month_total) + Number(stats.journal_month ?? 0))} hint={`${formatAmount(stats.month_count)} ${noun} · incl. ${formatRupiah(stats.journal_month ?? 0)} from journal entries`} tone="info" />
+        <StatCard label="Expenses in the last 30 days" value={formatRupiah(Number(stats.recent_total ?? 0) + Number(stats.journal_recent ?? 0))} hint={`${formatAmount(stats.recent_count ?? 0)} ${noun} · incl. ${formatRupiah(stats.journal_recent ?? 0)} from journal entries`} tone="info" />
         <StatCard label="Unpaid expenses" value={formatRupiah(stats.open_amount)} hint={`${formatAmount(stats.open_count)} ${noun}`} tone={stats.open_count > 0 ? "warning" : "default"} href={`${url.pathname}?status=unpaid`} />
       </>
     )

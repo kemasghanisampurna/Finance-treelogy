@@ -19,6 +19,17 @@ export const CONTACT_FIELDS: Field[] = [
   { name: "is_active", label: "Active", type: "switch" },
 ];
 
+/** The account form, with the currency a cash/bank account holds (as in Jurnal). */
+export function accountFields(currencies: { code: string; name: string; is_active?: boolean }[]): Field[] {
+  const currency: Field = {
+    name: "currency", label: "Currency", type: "select", showIf: { field: "category", equals: "cash_bank" },
+    options: currencies.filter((c) => c.is_active !== false).map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` })),
+    hint: "Fixed once the account has transactions.",
+  };
+  const at = ACCOUNT_FIELDS.findIndex((f) => f.name === "description");
+  return [...ACCOUNT_FIELDS.slice(0, at), currency, ...ACCOUNT_FIELDS.slice(at)];
+}
+
 export const ACCOUNT_FIELDS: Field[] = [
   { name: "code", label: "Account code", required: true, placeholder: "E.g. 6-60210", maxLength: 20 },
   { name: "name", label: "Account name", required: true },

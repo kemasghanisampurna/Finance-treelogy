@@ -9,7 +9,7 @@ import ConfirmButton from "@/islands/ConfirmButton";
 import RecordForm from "@/islands/RecordForm";
 import { UUID_RE, batch } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/constants";
-import { ACCOUNT_FIELDS } from "@/lib/fields";
+import { accountFields } from "@/lib/fields";
 import { describeRange, formatRupiah } from "@/lib/format";
 import { canAdmin, canWrite } from "@/lib/permissions";
 import type { Account } from "@/lib/types";
@@ -19,8 +19,9 @@ import App from "@/layouts/App.astro";
 const { id } = Astro.params;
 if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
 const range = rangeOf(Astro.url);
-const { account, ledger } = await batch<{ account: Account | null; ledger: LedgerData }>(Astro.locals, {
+const { account, ledger, currencies } = await batch<{ account: Account | null; ledger: LedgerData; currencies: { code: string; name: string; is_active: boolean }[] }>(Astro.locals, {
   account: { op: "accounts.get", args: { id } },
+  currencies: { op: "currencies.list" },
   ledger: { op: "ledger", args: { account_id: id, from: range.from, to: range.to, limit: PAGE_SIZE, offset: (pageOf(Astro.url) - 1) * PAGE_SIZE } },
 });
 if (!account || !ledger.account) return Astro.rewrite("/404");
@@ -40,7 +41,7 @@ const { has_entries: _h, link_keys: _l, is_system: _s, ...initial } = account;
     <Fragment slot="actions">
       {
         canWrite(me.role) ? (
-          <RecordForm client:idle fields={ACCOUNT_FIELDS} initial={initial} fixed={{ id }} op="account.save" submitLabel="Save changes" success="Account updated." dialog={{ trigger: "Edit", title: `Edit account ${account.code}` }} />
+          <RecordForm client:idle fields={accountFields(currencies)} initial={initial} fixed={{ id }} op="account.save" submitLabel="Save changes" success="Account updated." dialog={{ trigger: "Edit", title: `Edit account ${account.code}` }} />
         ) : null
       }
       {

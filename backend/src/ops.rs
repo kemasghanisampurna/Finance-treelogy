@@ -125,6 +125,7 @@ pub static OPS: &[Op] = &[
                  'id', a.id, 'code', a.code, 'name', a.name, 'category', a.category, 'description', a.description,
                  'is_active', a.is_active, 'is_system', a.is_system, 'bank_name', a.bank_name,
                  'bank_account_no', a.bank_account_no, 'bank_account_holder', a.bank_account_holder,
+                 'currency', a.currency,
                  'has_entries', exists (select 1 from public.fin_journal_lines l where l.account_id = a.id),
                  'link_keys', coalesce((select jsonb_agg(k.label order by k.sort) from public.fin_account_links k where k.account_id = a.id), '[]'::jsonb))
           from public.fin_accounts a where a.id = ($1->>'id')::uuid"),
@@ -282,13 +283,25 @@ pub static OPS: &[Op] = &[
                    select jsonb_agg(to_jsonb(x) order by x.date desc, x.doc_no desc, x.line_no)
                      from (select * from f order by date desc, doc_no desc, line_no limit 2000) x), '[]'::jsonb))"),
     // Jurnal's cash & bank list: each account with its last bank statement balance.
+    // Balances over all time, future-dated entries included, as Jurnal's "Balance in Jurnal";
+    // a foreign-currency account also in its own currency (each line's fx_amount, or rupiah).
     read("cash.accounts", "
         select coalesce(jsonb_agg(jsonb_build_object(
                  'account_id', b.account_id, 'code', b.code, 'name', b.name, 'category', b.category,
                  'is_active', b.is_active, 'balance', b.closing,
+                 'currency', a.currency, 'symbol', c.symbol,
+                 'fx_balance', case when a.currency <> 'IDR' then fx.amount end,
                  'statement_balance', r.statement_balance, 'statement_date', r.statement_date)
                  order by b.sort, b.code), '[]'::jsonb)
-          from public.fin_account_balances(null, (now() at time zone 'Asia/Makassar')::date) b
+          from public.fin_account_balances(null, greatest((now() at time zone 'Asia/Makassar')::date,
+                 coalesce((select max(e.date) from public.fin_journal_entries e), '2000-01-01'::date))) b
+          join public.fin_accounts a on a.id = b.account_id
+          left join public.fin_currencies c on c.code = a.currency
+          left join lateral (
+            select coalesce(sum(coalesce(l.fx_amount, l.debit - l.credit)), 0) as amount
+              from public.fin_journal_lines l
+              join public.fin_journal_entries e on e.id = l.entry_id and e.status = 'posted'
+             where l.account_id = b.account_id and a.currency <> 'IDR') fx on true
           left join lateral (
             select x.statement_balance, x.statement_date from public.fin_reconciliations x
              where x.account_id = b.account_id order by x.statement_date desc limit 1) r on true
@@ -327,7 +340,9 @@ pub static OPS: &[Op] = &[
     // Attachments of one transaction; the files themselves go through /api/files.
     read("attachments.list", "
         select coalesce(jsonb_agg(jsonb_build_object('id', id, 'file_name', file_name, 'mime_type', mime_type,
-                                                     'size_bytes', size_bytes, 'created_at', created_at)
+                                                     'size_bytes', size_bytes, 'created_at', created_at,
+                                                     'stored_bytes', coalesce(stored_bytes, size_bytes),
+                                                     'original_bytes', coalesce(original_bytes, size_bytes))
                                   order by created_at), '[]'::jsonb)
           from public.fin_attachments
          where owner_type = $1->>'owner_type' and owner_id = ($1->>'owner_id')::uuid"),
@@ -341,7 +356,7 @@ pub static OPS: &[Op] = &[
           left join public.fin_documents d on a.owner_type = 'document' and d.id = a.owner_id
           left join public.fin_journal_entries e on a.owner_type = 'journal' and e.id = a.owner_id"),
     read("attachment.get", "
-        select jsonb_build_object('path', path, 'file_name', file_name, 'mime_type', mime_type)
+        select jsonb_build_object('path', path, 'file_name', file_name, 'mime_type', mime_type, 'encoding', encoding)
           from public.fin_attachments where id = ($1->>'id')::uuid"),
     write("attachment.add", &[], "select to_jsonb(public.fin_add_attachment($1))"),
     write("attachment.remove", &[], "select to_jsonb(public.fin_delete_attachment(($1->>'id')::uuid))"),

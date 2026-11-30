@@ -37,7 +37,33 @@ use crate::{
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 /// Largest attachment accepted, in bytes (10 MiB, as Jurnal).
-const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+
+/// A stored attachment is kept zstd-compressed only when that saves at least this share.
+const MIN_PACK_SAVING: f64 = 0.05;
+
+/// Formats whose bytes are already compressed; zstd would only spend time on them.
+fn already_compressed(mime: &str) -> bool {
+    mime.starts_with("image/")
+        || mime == "application/zip"
+        || mime == "application/x-zip-compressed"
+        || mime.contains("openxmlformats")
+}
+
+/// Compresses an attachment for storage with zstd, the strongest level the size
+/// allows in a second or two; `None` when it would not save [`MIN_PACK_SAVING`].
+fn pack(body: &[u8]) -> Option<Vec<u8>> {
+    let level = if body.len() <= 4 * 1024 * 1024 { 19 } else { 12 };
+    let packed = zstd::bulk::compress(body, level).ok()?;
+    #[allow(clippy::cast_precision_loss)]
+    let worth = (packed.len() as f64) <= (body.len() as f64) * (1.0 - MIN_PACK_SAVING);
+    worth.then_some(packed)
+}
+
+/// Restores a stored attachment packed by [`pack`].
+fn unpack(stored: &[u8]) -> Result<Vec<u8>, AppError> {
+    zstd::stream::decode_all(stored).map_err(|_| AppError::Internal)
+}
 
 /// Longest a request may take before it is answered with a gateway timeout.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -776,7 +802,7 @@ async fn upload_file(
         return Err(AppError::Rule("The file is empty.".to_owned()));
     }
     if body.len() > MAX_FILE_BYTES {
-        return Err(AppError::Rule("The file is larger than 10 MB.".to_owned()));
+        return Err(AppError::Rule("The file is larger than 20 MB.".to_owned()));
     }
     let mime = headers
         .get(header::CONTENT_TYPE)
@@ -789,14 +815,40 @@ async fn upload_file(
         safe_file_name(name)
     );
     let size = body.len();
+    // Stored zstd-compressed when that pays; served decompressed (see download_file).
+    let packed = if already_compressed(&mime) {
+        None
+    } else {
+        let raw = body.clone();
+        tokio::task::spawn_blocking(move || pack(&raw))
+            .await
+            .map_err(|_| AppError::Internal)?
+    };
+    let (stored, encoding, stored_mime) = match packed {
+        Some(bytes) => (Bytes::from(bytes), "zstd", "application/zstd"),
+        None => (body, "", mime.as_str()),
+    };
+    let stored_bytes = stored.len();
     state
         .auth
-        .storage_upload(&session.access_token, &path, &mime, body)
+        .storage_upload(&session.access_token, &path, stored_mime, stored)
         .await?;
+    let original_name = query
+        .get("original_name")
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty())
+        .unwrap_or(name);
+    let original_bytes = query
+        .get("original_bytes")
+        .and_then(|n| n.parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(size as u64);
     let op = find_op("attachment.add", true)?;
     let args = json!({
         "owner_type": owner_type, "owner_id": owner_id, "path": path,
         "file_name": name, "mime_type": mime, "size_bytes": size,
+        "encoding": encoding, "stored_bytes": stored_bytes,
+        "original_name": original_name, "original_bytes": original_bytes,
     });
     match state.run(session, op, &args).await {
         Ok(result) => Ok(json_response(result)),
@@ -843,7 +895,13 @@ async fn download_file(
         .and_then(Value::as_str)
         .unwrap_or("application/octet-stream");
     let file = state.auth.storage_download(&session.access_token, path).await?;
-    let bytes = file.bytes().await.map_err(|_| AppError::AuthUpstream)?;
+    let mut bytes = file.bytes().await.map_err(|_| AppError::AuthUpstream)?;
+    if info.get("encoding").and_then(Value::as_str) == Some("zstd") {
+        bytes = tokio::task::spawn_blocking(move || unpack(&bytes))
+            .await
+            .map_err(|_| AppError::Internal)??
+            .into();
+    }
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     headers.insert(
@@ -892,6 +950,26 @@ async fn delete_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Stored attachments come back byte for byte; incompressible ones are left alone.
+    #[test]
+    fn attachments_pack_losslessly() {
+        let csv = "date,account,amount\n2026-11-30,62.01.25,414000\n".repeat(2_000);
+        let packed = pack(csv.as_bytes()).expect("text compresses");
+        assert!(packed.len() < csv.len() / 10);
+        assert_eq!(unpack(&packed).expect("unpacks"), csv.as_bytes());
+        let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+        let noise: Vec<u8> = (0..65_536)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x.to_le_bytes()[3]
+            })
+            .collect();
+        assert!(pack(&noise).is_none());
+        assert!(already_compressed("image/webp") && !already_compressed("application/pdf"));
+    }
 
     /// The hook secret comparison accepts only an exact match.
     #[test]

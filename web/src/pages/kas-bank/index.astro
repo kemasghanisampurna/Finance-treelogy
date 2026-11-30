@@ -1,13 +1,14 @@
 ---
 import { ArrowDownLeftIcon, ArrowLeftRightIcon, ArrowUpRightIcon, LandmarkIcon } from "lucide-react";
 
+import Badge from "@/components/Badge.astro";
 import EmptyState from "@/components/EmptyState.astro";
 import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
 import StatCard from "@/components/StatCard.astro";
 import { batch } from "@/lib/api";
-import { formatDate, formatRupiah, todayISO } from "@/lib/format";
+import { formatDate, formatMoney, formatRupiah } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
 import { hrefWith, param } from "@/lib/url";
 import App from "@/layouts/App.astro";
@@ -15,6 +16,7 @@ import App from "@/layouts/App.astro";
 type Account = {
   account_id: string; code: string; name: string; category: "cash_bank" | "credit_card"; is_active: boolean;
   balance: number; statement_balance: number | null; statement_date: string | null;
+  currency: string; symbol: string | null; fx_balance: number | null;
 };
 type Outlook = { receivable_count: number; receivable: number; payable_count: number; payable: number };
 
@@ -31,6 +33,14 @@ const cards = visible.filter((a) => a.category === "credit_card");
 const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a) => sum + a.balance, 0);
 // A credit card balance is what is owed: shown as a positive debt.
 const cardDebt = -accounts.filter((a) => a.category === "credit_card").reduce((sum, a) => sum + a.balance, 0);
+// Jurnal shows a foreign account's balances in its own currency, accounting style.
+const inCurrency = (a: Account, value: number) => {
+  const text = formatMoney(Math.abs(value), a.currency, a.symbol);
+  return value < 0 ? `(${text})` : text;
+};
+const own = (a: Account) => (a.currency !== "IDR" && a.fx_balance !== null ? Number(a.fx_balance) : a.balance);
+const reconciled = (a: Account, sign: number) =>
+  a.statement_balance !== null && Math.abs(sign * own(a) - sign * Number(a.statement_balance)) < 0.005;
 const groups = [
   { title: "Cash & bank", rows: banks, sign: 1 },
   { title: "Credit cards", rows: cards, sign: -1 },
@@ -59,7 +69,7 @@ const groups = [
     <StatCard label="Cash & bank balance" value={formatRupiah(total)} hint={`${accounts.filter((a) => a.category === "cash_bank").length} accounts`} tone={total < 0 ? "negative" : "info"} />
     <StatCard label="Credit card balance" value={formatRupiah(cardDebt)} hint={`${accounts.filter((a) => a.category === "credit_card").length} cards`} tone="info" />
   </div>
-  <p class="mb-6 text-right text-xs text-muted-foreground">Balances as of {formatDate(todayISO())} unless stated otherwise.</p>
+  <p class="mb-6 text-right text-xs text-muted-foreground">Balances cover all periods unless stated otherwise.</p>
 
   <Section flush>
     <Fragment slot="actions">
@@ -80,24 +90,36 @@ const groups = [
       groups.length > 0 ? (
         <table class="tbl">
           <thead>
-            <tr><th class="w-32">Account code</th><th>Account name</th><th class="right">Statement balance</th><th class="right">Balance in Finance</th><th><span class="sr-only">Actions</span></th></tr>
+            <tr><th class="w-32">Account code</th><th>Account name</th><th class="w-24">Currency</th><th class="right">Statement balance</th><th class="right">Balance in Finance</th><th><span class="sr-only">Actions</span></th></tr>
           </thead>
           {groups.map((group) => (
             <tbody>
-              <tr class="bg-muted/40"><td colspan="5" class="font-medium">{group.title}</td></tr>
+              <tr class="bg-muted/40"><td colspan="6" class="font-medium">{group.title}</td></tr>
               {group.rows.map((a) => (
                 <tr class={a.is_active ? undefined : "text-muted-foreground"}>
                   <td><a href={`/kas-bank/${a.account_id}`} class="rowlink font-mono text-xs">{a.code}</a></td>
                   <td><a href={`/kas-bank/${a.account_id}`} class="rowlink">{a.name}</a>{a.is_active ? null : <span class="ml-2 text-xs">(archived)</span>}</td>
+                  <td><span class="font-mono text-xs">{a.currency}</span></td>
                   <td class="right">
                     {a.statement_balance === null ? "–" : (
                       <>
-                        <Money value={group.sign * a.statement_balance} parens />
+                        <span class="num">{inCurrency(a, group.sign * Number(a.statement_balance))}</span>
                         <span class="block text-xs text-muted-foreground">{formatDate(a.statement_date)}</span>
                       </>
                     )}
                   </td>
-                  <td class="right"><Money value={group.sign * a.balance} parens tone={group.sign * a.balance < 0 ? "negative" : "default"} /></td>
+                  <td class="right">
+                    {reconciled(a, group.sign) ? (
+                      <span title={inCurrency(a, group.sign * own(a))}><Badge tone="positive">Reconciled</Badge></span>
+                    ) : a.currency !== "IDR" ? (
+                      <>
+                        <span class:list={["num", group.sign * own(a) < 0 && "text-negative"]}>{inCurrency(a, group.sign * own(a))}</span>
+                        <span class="block text-xs text-muted-foreground">{formatRupiah(group.sign * a.balance, { parens: true })}</span>
+                      </>
+                    ) : (
+                      <Money value={group.sign * a.balance} parens tone={group.sign * a.balance < 0 ? "negative" : "default"} />
+                    )}
+                  </td>
                   <td class="right whitespace-nowrap">
                     {writable && group.sign === 1 ? <a href={`/kas-bank/${a.account_id}/rekonsiliasi`} class="btn btn-outline btn-sm">Reconcile</a> : null}
                     <a href={`/kas-bank/${a.account_id}`} class="btn btn-ghost btn-sm">Transactions</a>

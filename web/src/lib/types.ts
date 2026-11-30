@@ -39,6 +39,7 @@ export type Account = AccountOption & {
   bank_name: string;
   bank_account_no: string;
   bank_account_holder: string;
+  currency?: string;
   has_entries: boolean;
   link_keys: string[];
 };
@@ -254,6 +255,10 @@ export type DocumentStats = {
   month_count: number;
   month_total: number;
   paid_30d: number;
+  recent_count?: number;
+  recent_total?: number;
+  journal_month?: number;
+  journal_recent?: number;
 };
 
 export type Channel = {

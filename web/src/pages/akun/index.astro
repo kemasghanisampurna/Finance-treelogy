@@ -5,9 +5,9 @@ import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
 import RecordForm from "@/islands/RecordForm";
-import { query } from "@/lib/api";
+import { batch } from "@/lib/api";
 import { ACCOUNT_CATEGORIES } from "@/lib/constants";
-import { ACCOUNT_FIELDS } from "@/lib/fields";
+import { accountFields } from "@/lib/fields";
 import { formatDate, todayISO } from "@/lib/format";
 import { canAdmin, canWrite } from "@/lib/permissions";
 import type { AccountBalance, AccountCategoryKey } from "@/lib/types";
@@ -18,7 +18,10 @@ const me = Astro.locals.me;
 const url = Astro.url;
 const date = asOf(url, todayISO());
 const search = param(url, "q").toLowerCase();
-const all = await query<AccountBalance[]>(Astro.locals, "balances", { to: date });
+const { all, currencies } = await batch<{ all: AccountBalance[]; currencies: { code: string; name: string; is_active: boolean }[] }>(Astro.locals, {
+  all: { op: "balances", args: { to: date } },
+  currencies: { op: "currencies.list" },
+});
 // Jurnal hides archived accounts unless asked; one that still carries a balance always shows.
 const showArchived = param(url, "arsip") === "1";
 const rows = all.filter((a) => (showArchived || a.is_active || a.closing !== 0)
@@ -37,8 +40,8 @@ const preset = ACCOUNT_CATEGORIES.find((c) => c.key === param(url, "baru"))?.key
         canWrite(me.role) ? (
           <RecordForm
             client:idle
-            fields={ACCOUNT_FIELDS}
-            initial={{ category: preset ?? "expense", is_active: true }}
+            fields={accountFields(currencies)}
+            initial={{ category: preset ?? "expense", is_active: true, currency: "IDR" }}
             op="account.save"
             submitLabel="Save account"
             success="Account added."

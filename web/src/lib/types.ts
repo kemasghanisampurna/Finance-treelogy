@@ -80,6 +80,9 @@ export type ContactOption = {
   is_customer: boolean;
   is_supplier: boolean;
   is_active: boolean;
+  email?: string;
+  address?: string;
+  default_term?: string;
 };
 
 export type Contact = ContactOption & {
@@ -206,6 +209,26 @@ export type DocumentDetail = Omit<DocumentListRow, "cash_account_name" | "to_acc
   order_no?: string;
   contact_email?: string | null;
   contact_address?: string | null;
+  email?: string;
+  billing_address?: string;
+  shipping?: boolean;
+  shipping_address?: string;
+  shipping_date?: string | null;
+  ship_via?: string;
+  tracking_no?: string;
+  shipping_fee?: number;
+  discount_type?: "pct" | "amount";
+  discount_value?: number;
+  discount_amount?: number;
+  withholding_type?: "pct" | "amount";
+  withholding_value?: number;
+  withholding_amount?: number;
+  withholding_account_id?: string | null;
+  withholding_account_name?: string | null;
+  deposit_amount?: number;
+  deposit_account_id?: string | null;
+  deposit_account_name?: string | null;
+  payment_method?: string;
   lines: DocumentLine[];
   payments: {
     id: string; pay_no: string; date: string; status: "posted" | "void"; amount: number;

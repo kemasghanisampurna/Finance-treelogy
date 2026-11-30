@@ -2,17 +2,25 @@
 import type { APIContext } from "astro";
 
 import { UUID_RE, batch } from "./api";
+import type { PaymentMethod, Term } from "@/islands/DocumentForm";
+
 import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOption, Tag, Tax } from "./types";
 
 type Locals = APIContext["locals"];
 
-export type FormOptions = { accounts: AccountOption[]; contacts: ContactOption[]; products: ProductOption[]; taxes: Tax[] };
+export type FormOptions = {
+  accounts: AccountOption[]; contacts: ContactOption[]; products: ProductOption[]; taxes: Tax[];
+  terms: Term[]; paymentMethods: PaymentMethod[]; tags: Tag[];
+};
 
 const OPTION_CALLS = {
   accounts: { op: "accounts.options" },
   contacts: { op: "contacts.options" },
   products: { op: "products.options" },
   taxes: { op: "taxes.list" },
+  terms: { op: "terms.list" },
+  paymentMethods: { op: "payment_methods.list" },
+  tags: { op: "tags.list" },
 } as const;
 
 /** The pick-lists every transaction form needs. All four come from the API's memory. */

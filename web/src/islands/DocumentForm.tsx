@@ -3,11 +3,12 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { documentTotals, lineTotals } from "@/lib/calc";
+import { lineTotals, round } from "@/lib/calc";
 import { go, write } from "@/lib/client";
 import { CASH_CATEGORIES, DOC_META, docHref } from "@/lib/constants";
 import { addDays, formatRupiah } from "@/lib/format";
@@ -15,6 +16,7 @@ import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOpti
 
 import { AccountSelect, ContactSelect, ProductSelect } from "./combobox";
 import { MoneyInput, NumberInput } from "./inputs";
+import TagSelect, { type TagOption } from "./TagSelect";
 import { FormError, Spinner, type SubmitLike } from "./ui";
 
 type Line = {
@@ -23,10 +25,13 @@ type Line = {
   account_id: string | null;
   description: string;
   qty: number;
+  unit: string;
   unit_price: number;
   discount_pct: number;
   tax_id: string | null;
 };
+export type Term = { id: string; name: string; days: number; is_active: boolean };
+export type PaymentMethod = { id: string; name: string; is_active: boolean };
 
 type Props = {
   type: DocType;
@@ -34,6 +39,9 @@ type Props = {
   contacts: ContactOption[];
   products: ProductOption[];
   taxes: Tax[];
+  terms?: Term[];
+  paymentMethods?: PaymentMethod[];
+  tags?: TagOption[];
   /** Today on Bali time (UTC+8), from the server, so the default date never depends on the browser's clock. */
   today: string;
   /** The document being edited; absent when creating. */
@@ -44,36 +52,81 @@ type Props = {
 
 let nextKey = 1;
 const blankLine = (): Line => ({
-  key: nextKey++, product_id: null, account_id: null, description: "", qty: 1, unit_price: 0, discount_pct: 0, tax_id: null,
+  key: nextKey++, product_id: null, account_id: null, description: "", qty: 1, unit: "", unit_price: 0, discount_pct: 0, tax_id: null,
 });
 
+/** A % / Rp switch beside an amount, as Jurnal's discount and withholding inputs. */
+function KindToggle({ value, onChange, label }: { value: "pct" | "amount"; onChange: (v: "pct" | "amount") => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 rounded-lg border bg-muted p-0.5 text-xs font-medium">
+      {(["pct", "amount"] as const).map((v) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
+          className={`h-7 cursor-pointer rounded-md px-2.5 transition-colors ${value === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+          {v === "pct" ? "%" : "Rp"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * One form for every document type: faktur penjualan, faktur pembelian, biaya,
- * terima uang, kirim uang, transfer. `DOC_META[type]` decides which fields show.
- * Totals are previewed with the same arithmetic the database uses on save.
+ * One form for every transaction: sales invoice, purchase invoice, expense,
+ * receive money, pay money and transfer, with the inputs Jurnal's forms have
+ * (claudedocs/jurnal-forms.md). Totals are previewed with the arithmetic the
+ * database repeats on save.
  */
-export default function DocumentForm({ type, accounts, contacts, products, taxes, today, initial, defaultCashAccountId }: Props) {
+export default function DocumentForm({
+  type, accounts, contacts, products, taxes, terms = [], paymentMethods = [], tags = [], today, initial, defaultCashAccountId,
+}: Props) {
   const meta = DOC_META[type];
+  const isSale = type === "sales_invoice";
+  const isInvoice = isSale || type === "purchase_invoice";
   const isTransfer = type === "transfer";
-  const isInvoice = type === "sales_invoice" || type === "purchase_invoice";
+  const isExpense = type === "expense";
+  const isCash = type === "receive_money" || type === "spend_money";
   const productMode = meta.lineMode === "product";
   const activeTaxes = useMemo(() => taxes.filter((tax) => tax.is_active), [taxes]);
+  const activeTerms = terms.filter((t) => t.is_active);
+  const canWithhold = isInvoice || isExpense || type === "spend_money";
+  const canDeposit = isInvoice;
 
   const [date, setDate] = useState(initial?.date ?? today);
-  const [dueDate, setDueDate] = useState(initial?.due_date ?? addDays(today, type === "sales_invoice" ? 14 : 30));
+  const [termName, setTermName] = useState(initial?.term_name || (isSale ? "Net 14" : isInvoice ? "Net 30" : "Custom"));
+  const [dueDate, setDueDate] = useState(initial?.due_date ?? addDays(today, isSale ? 14 : isInvoice ? 30 : 0));
   const [contactId, setContactId] = useState<string | null>(initial?.contact_id ?? null);
-  const [payLater, setPayLater] = useState(type === "expense" && Boolean(initial) && !initial?.cash_account_id);
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [billingAddress, setBillingAddress] = useState(initial?.billing_address ?? "");
+  const [shipping, setShipping] = useState(initial?.shipping ?? false);
+  const [shippingAddress, setShippingAddress] = useState(initial?.shipping_address ?? "");
+  const [shippingDate, setShippingDate] = useState(initial?.shipping_date ?? today);
+  const [shipVia, setShipVia] = useState(initial?.ship_via ?? "");
+  const [trackingNo, setTrackingNo] = useState(initial?.tracking_no ?? "");
+  const [shippingFee, setShippingFee] = useState(initial?.shipping_fee ?? 0);
+  const [docNo, setDocNo] = useState(initial?.doc_no ?? "");
+  const [payLater, setPayLater] = useState(isExpense && Boolean(initial) && !initial?.cash_account_id);
+  const [paymentMethod, setPaymentMethod] = useState(initial?.payment_method ?? "");
   const [cashAccountId, setCashAccountId] = useState<string | null>(initial?.cash_account_id ?? defaultCashAccountId ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(initial?.to_account_id ?? null);
   const [amount, setAmount] = useState(isTransfer ? (initial?.total ?? 0) : 0);
   const [includesTax, setIncludesTax] = useState(initial?.price_includes_tax ?? false);
   const [reference, setReference] = useState(initial?.reference ?? "");
+  const [message, setMessage] = useState(initial?.message ?? "");
   const [memo, setMemo] = useState(initial?.memo ?? "");
+  const [tagIds, setTagIds] = useState<string[]>(() => (initial?.tag_list ?? []).map((t) => t.id));
+  const [discountType, setDiscountType] = useState<"pct" | "amount">(initial?.discount_type ?? "pct");
+  const [discountValue, setDiscountValue] = useState(initial?.discount_value ?? 0);
+  const [withholding, setWithholding] = useState((initial?.withholding_amount ?? 0) > 0);
+  const [whType, setWhType] = useState<"pct" | "amount">(initial?.withholding_type ?? "amount");
+  const [whValue, setWhValue] = useState(initial?.withholding_value ?? 0);
+  const [whAccountId, setWhAccountId] = useState<string | null>(initial?.withholding_account_id ?? null);
+  const [deposit, setDeposit] = useState((initial?.deposit_amount ?? 0) > 0);
+  const [depositAmount, setDepositAmount] = useState(initial?.deposit_amount ?? 0);
+  const [depositAccountId, setDepositAccountId] = useState<string | null>(initial?.deposit_account_id ?? null);
   const [lines, setLines] = useState<Line[]>(() =>
     initial && initial.lines.length > 0
       ? initial.lines.map((line) => ({
           key: nextKey++, product_id: line.product_id, account_id: line.account_id, description: line.description,
-          qty: line.qty, unit_price: line.unit_price, discount_pct: line.discount_pct, tax_id: line.tax_id,
+          qty: line.qty, unit: line.unit ?? "", unit_price: line.unit_price, discount_pct: line.discount_pct, tax_id: line.tax_id,
         }))
       : [blankLine(), blankLine()],
   );
@@ -81,218 +134,299 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
   const [error, setError] = useState<string | null>(null);
 
   const rateOf = (taxId: string | null) => (taxId ? (taxes.find((tax) => tax.id === taxId)?.rate ?? null) : null);
-  const totals = useMemo(
-    () =>
-      documentTotals(
-        lines
-          .filter((line) => line.unit_price !== 0)
-          .map((line) => ({ qty: line.qty, unit_price: line.unit_price, discount_pct: line.discount_pct, rate: rateOf(line.tax_id) })),
-        includesTax,
-      ),
+
+  // The footer, added up as the database will.
+  const t = useMemo(() => {
+    let subtotal = 0, tax = 0, lineDiscount = 0;
+    for (const line of lines) {
+      if (line.unit_price === 0) continue;
+      const lt = lineTotals({ qty: line.qty, unit_price: line.unit_price, discount_pct: line.discount_pct, rate: rateOf(line.tax_id) }, includesTax);
+      subtotal += lt.amount;
+      tax += lt.tax;
+      lineDiscount += round((line.qty || 1) * line.unit_price * (line.discount_pct / 100), 2);
+    }
+    subtotal = round(subtotal, 2);
+    const discount = isSale && discountValue > 0 ? round(discountType === "pct" ? (subtotal * Math.min(discountValue, 100)) / 100 : discountValue, 2) : 0;
+    const fee = isSale && shipping ? shippingFee : 0;
+    const total = isTransfer ? amount : round(subtotal - discount + tax + fee, 2);
+    const wh = canWithhold && withholding && whValue > 0 ? round(whType === "pct" ? (total * Math.min(whValue, 100)) / 100 : whValue, 2) : 0;
+    const dep = canDeposit && deposit ? depositAmount : 0;
+    const paidBefore = initial ? initial.amount_paid - (initial.withholding_amount ?? 0) - (initial.deposit_amount ?? 0) : 0;
+    return { subtotal, tax, lineDiscount: round(lineDiscount, 2), discount, fee, total, wh, dep, due: round(total - wh - dep - (isInvoice ? paidBefore : 0), 2) };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rateOf only reads `taxes`
-    [lines, includesTax, taxes],
-  );
-  const usesTax = lines.some((line) => line.tax_id);
-  const needsCash = type === "receive_money" || type === "spend_money" || isTransfer || (type === "expense" && !payLater);
-  const showDue = isInvoice || (type === "expense" && payLater);
-  const cashLabel = { receive_money: "Deposit to", spend_money: "Pay from", transfer: "From account", expense: "Pay from" }[type as string] ?? "Cash/bank account";
+  }, [lines, includesTax, taxes, discountType, discountValue, shipping, shippingFee, withholding, whType, whValue, deposit, depositAmount, amount]);
+
+  const needsCash = isCash || isTransfer || (isExpense && !payLater);
+  const showDue = isInvoice || (isExpense && payLater);
+  const cashLabel = { receive_money: "Deposit to", spend_money: "Pay from", transfer: "Transfer from", expense: "Pay from" }[type as string] ?? "Cash/bank account";
+  const contactWord = isCash ? (type === "receive_money" ? "Payer" : "Payee") : meta.contactLabel;
 
   function patch(key: number, changes: Partial<Line>) {
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...changes } : line)));
   }
-
   function pickProduct(key: number, productId: string | null) {
     const product = products.find((item) => item.id === productId);
     if (!product) return patch(key, { product_id: null });
     patch(key, {
-      product_id: product.id,
-      description: product.name,
+      product_id: product.id, description: product.name, unit: product.unit,
       unit_price: type === "purchase_invoice" ? product.buy_price || product.unit_cost : product.sell_price,
-      // The server picks the product's own account (sales, or inventory for stocked goods).
-      account_id: null,
+      account_id: null, // the server takes the product's own account
     });
+  }
+  function pickContact(id: string | null) {
+    setContactId(id);
+    const c = contacts.find((x) => x.id === id);
+    if (!c) return;
+    if (!email && c.email) setEmail(c.email);
+    if (!billingAddress && c.address) setBillingAddress(c.address);
+    if (isInvoice && c.default_term) applyTerm(c.default_term, date);
+  }
+  function applyTerm(name: string, from: string) {
+    setTermName(name);
+    const term = terms.find((x) => x.name === name);
+    if (term && name !== "Custom") setDueDate(addDays(from, term.days));
+  }
+  function changeDate(value: string) {
+    setDate(value);
+    if (termName !== "Custom") applyTerm(termName, value);
   }
 
   async function submit(event: SubmitLike) {
     event.preventDefault();
     setError(null);
     if (meta.contactLabel && isInvoice && !contactId) return setError(`Choose a ${meta.contactLabel.toLowerCase()} first.`);
-    if (needsCash && !cashAccountId) return setError("Choose a cash/bank account.");
+    if (needsCash && !cashAccountId) return setError(`Choose the account to ${cashLabel.toLowerCase()}.`);
     if (isTransfer && amount <= 0) return setError("Enter the transfer amount.");
+    if (t.wh > 0 && !whAccountId) return setError("Choose the account the withholding is recorded on.");
+    if (t.dep > 0 && !depositAccountId) return setError(`Choose the account the deposit ${isSale ? "went into" : "was paid from"}.`);
+    if (!isTransfer && t.due < 0) return setError("Withholding and deposit are more than the total.");
 
     setPending(true);
     const result = await write<string>("document.save", {
-      id: initial?.id,
-      doc_type: type,
-      date,
-      due_date: showDue ? dueDate : null,
-      contact_id: contactId,
-      cash_account_id: needsCash ? cashAccountId : null,
-      to_account_id: isTransfer ? toAccountId : null,
-      price_includes_tax: includesTax,
-      reference,
-      memo,
+      id: initial?.id, doc_type: type, doc_no: docNo.trim(), date,
+      due_date: showDue ? dueDate : null, term_name: showDue ? termName : "",
+      contact_id: contactId, email, billing_address: billingAddress,
+      shipping: isSale && shipping, shipping_address: shippingAddress, shipping_date: shippingDate, ship_via: shipVia,
+      tracking_no: trackingNo, shipping_fee: shippingFee,
+      cash_account_id: needsCash ? cashAccountId : null, to_account_id: isTransfer ? toAccountId : null,
+      payment_method: isExpense ? paymentMethod : "",
+      price_includes_tax: includesTax, reference, message, memo, tag_ids: tagIds,
+      discount_type: discountType, discount_value: isSale ? discountValue : 0,
+      withholding_type: whType, withholding_value: canWithhold && withholding ? whValue : 0, withholding_account_id: whAccountId,
+      deposit_amount: canDeposit && deposit ? depositAmount : 0, deposit_account_id: depositAccountId,
       amount: isTransfer ? amount : undefined,
-      lines: isTransfer
-        ? []
-        : lines.map((line) => ({
-            product_id: line.product_id, account_id: line.account_id, description: line.description,
-            qty: line.qty, unit_price: line.unit_price, discount_pct: line.discount_pct, tax_id: line.tax_id,
-          })),
+      lines: isTransfer ? [] : lines.map((line) => ({
+        product_id: line.product_id, account_id: line.account_id, description: line.description, qty: line.qty,
+        unit: line.unit, unit_price: line.unit_price, discount_pct: isSale ? line.discount_pct : 0, tax_id: line.tax_id,
+      })),
     });
     if (!result.ok) {
       setError(result.error);
       setPending(false);
       return;
     }
-    toast.success(`${meta.label} ${initial ? "updated" : "saved"}.`);
+    toast.success(`${meta.label} ${initial ? "updated" : "created"}.`);
     await go(docHref(type, result.data));
   }
 
-  const lineCategories = meta.lineCategories ?? undefined;
-  const cashCategories = CASH_CATEGORIES;
-
+  const field = "space-y-1.5";
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
-      <section className="card grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-4">
-        {meta.contactLabel ? (
-          <div className="space-y-1.5 xl:col-span-2">
-            <Label htmlFor="doc-contact">
-              {meta.contactLabel}
-              {isInvoice || (type === "expense" && payLater) ? <span className="text-negative"> *</span> : null}
-            </Label>
-            <ContactSelect id="doc-contact" contacts={contacts} kind={meta.contactKind} value={contactId} onChange={setContactId} clearable={!isInvoice} />
+      {/* Who and how, with the total in sight */}
+      <section className="card">
+        <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {needsCash || isTransfer || isExpense ? (
+              <div className={field}>
+                <Label htmlFor="doc-cash">{cashLabel}{needsCash ? <span className="text-negative"> *</span> : null}</Label>
+                {needsCash
+                  ? <AccountSelect id="doc-cash" accounts={accounts} categories={CASH_CATEGORIES} value={cashAccountId} onChange={setCashAccountId} placeholder="Choose a cash/bank account" />
+                  : <p className="flex h-9 items-center rounded-lg border border-dashed px-3 text-sm text-muted-foreground">Paid later, as a payable</p>}
+                {isExpense ? (
+                  <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm">
+                    <Checkbox checked={payLater} onCheckedChange={(on) => setPayLater(on === true)} />Pay later
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+            {isTransfer ? (
+              <>
+                <div className={field}>
+                  <Label htmlFor="doc-to">Deposit to<span className="text-negative"> *</span></Label>
+                  <AccountSelect id="doc-to" accounts={accounts.filter((a) => a.id !== cashAccountId)} categories={CASH_CATEGORIES} value={toAccountId} onChange={setToAccountId} placeholder="Choose the destination" />
+                </div>
+                <div className={field}>
+                  <Label htmlFor="doc-amount">Amount<span className="text-negative"> *</span></Label>
+                  <MoneyInput id="doc-amount" value={amount} onChange={setAmount} />
+                </div>
+              </>
+            ) : null}
+            {contactWord ? (
+              <div className={field}>
+                <Label htmlFor="doc-contact">{contactWord}{isInvoice || (isExpense && payLater) ? <span className="text-negative"> *</span> : null}</Label>
+                <ContactSelect id="doc-contact" contacts={contacts} kind={meta.contactKind} value={contactId} onChange={pickContact} clearable={!isInvoice} />
+              </div>
+            ) : null}
+            {isInvoice ? (
+              <div className={field}>
+                <Label htmlFor="doc-email">Email</Label>
+                <Input id="doc-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="off" />
+              </div>
+            ) : null}
+            {isSale ? (
+              <label className="flex cursor-pointer items-center gap-2.5 self-end pb-2 text-sm">
+                <Switch checked={shipping} onCheckedChange={setShipping} />Shipping info
+              </label>
+            ) : null}
           </div>
-        ) : null}
-
-        <div className="space-y-1.5">
-          <Label htmlFor="doc-date">Transaction date</Label>
-          <Input id="doc-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <div className="text-left lg:text-right">
+            <p className="text-sm text-muted-foreground">Total</p>
+            <p className="num text-3xl font-semibold tracking-tight">{formatRupiah(t.total)}</p>
+          </div>
         </div>
 
-        {showDue ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="doc-due">Due date</Label>
-            <Input id="doc-due" type="date" value={dueDate ?? ""} min={date} onChange={(e) => setDueDate(e.target.value)} />
-          </div>
-        ) : null}
-
-        {type === "expense" ? (
-          <div className="flex items-center gap-2.5 self-end pb-1.5 md:col-span-2 xl:col-span-4">
-            <Switch id="doc-later" checked={payLater} onCheckedChange={setPayLater} />
-            <Label htmlFor="doc-later" className="font-normal">
-              Pay later <span className="text-muted-foreground">(recorded as a payable to the beneficiary)</span>
-            </Label>
-          </div>
-        ) : null}
-
-        {needsCash ? (
-          <div className="space-y-1.5 xl:col-span-2">
-            <Label htmlFor="doc-cash">
-              {cashLabel}
-              <span className="text-negative"> *</span>
-            </Label>
-            <AccountSelect id="doc-cash" accounts={accounts} categories={cashCategories} value={cashAccountId} onChange={setCashAccountId} placeholder="Choose a cash/bank account" />
-          </div>
-        ) : null}
-
-        {isTransfer ? (
-          <>
-            <div className="space-y-1.5 xl:col-span-2">
-              <Label htmlFor="doc-to">
-                To account<span className="text-negative"> *</span>
-              </Label>
-              <AccountSelect id="doc-to" accounts={accounts.filter((a) => a.id !== cashAccountId)} categories={cashCategories} value={toAccountId} onChange={setToAccountId} placeholder="Choose the destination account" />
+        {/* Dates, numbers, tags */}
+        <div className="grid gap-4 border-t border-dashed p-5 sm:grid-cols-2 xl:grid-cols-4">
+          {isInvoice || isExpense ? (
+            <div className={`${field} xl:row-span-2`}>
+              <Label htmlFor="doc-billing">Billing address</Label>
+              <Textarea id="doc-billing" value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} rows={4} maxLength={500} placeholder="e.g. Jl. Raya Ubud No. 12, Gianyar" />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="doc-amount">
-                Amount<span className="text-negative"> *</span>
-              </Label>
-              <MoneyInput id="doc-amount" value={amount} onChange={setAmount} />
+          ) : null}
+          <div className={field}>
+            <Label htmlFor="doc-date">Transaction date</Label>
+            <Input id="doc-date" type="date" value={date} onChange={(e) => changeDate(e.target.value)} required />
+          </div>
+          {showDue ? (
+            <>
+              <div className={field}>
+                <Label htmlFor="doc-due">Due date</Label>
+                <Input id="doc-due" type="date" value={dueDate ?? ""} min={date} onChange={(e) => { setDueDate(e.target.value); setTermName("Custom"); }} />
+              </div>
+              <div className={field}>
+                <Label htmlFor="doc-term">Term</Label>
+                <select id="doc-term" className="field" value={termName} onChange={(e) => applyTerm(e.target.value, date)}>
+                  {activeTerms.some((x) => x.name === termName) ? null : <option value={termName}>{termName}</option>}
+                  {activeTerms.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+                </select>
+              </div>
+            </>
+          ) : null}
+          <div className={field}>
+            <Label htmlFor="doc-no">{isExpense ? "Expense no." : "Transaction no."}</Label>
+            <Input id="doc-no" value={docNo} onChange={(e) => setDocNo(e.target.value)} maxLength={60} placeholder="Auto" autoComplete="off" />
+          </div>
+          {isInvoice || isCash || isExpense ? (
+            <div className={field}>
+              <Label htmlFor="doc-ref">{isSale ? "Customer reference no." : type === "purchase_invoice" ? "Vendor reference no." : "Reference no."}</Label>
+              <Input id="doc-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Optional" />
             </div>
-          </>
-        ) : null}
-
-        <div className="space-y-1.5">
-          <Label htmlFor="doc-ref">Reference no.</Label>
-          <Input id="doc-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Optional" />
+          ) : null}
+          {isExpense ? (
+            <div className={field}>
+              <Label htmlFor="doc-method">Payment method</Label>
+              <select id="doc-method" className="field" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                <option value="">Choose a method</option>
+                {paymentMethods.filter((m) => m.is_active || m.name === paymentMethod).map((m) => <option key={m.id} value={m.name}>{m.name}</option>)}
+              </select>
+            </div>
+          ) : null}
+          <div className={field}>
+            <Label htmlFor="doc-tags">Tags</Label>
+            <TagSelect id="doc-tags" tags={tags} value={tagIds} onChange={setTagIds} />
+          </div>
         </div>
+
+        {isSale && shipping ? (
+          <div className="grid gap-4 border-t border-dashed bg-muted/30 p-5 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${field} xl:row-span-2`}>
+              <Label htmlFor="doc-shipaddr">Shipping address</Label>
+              <Textarea id="doc-shipaddr" value={shippingAddress} onChange={(e) => setShippingAddress(e.target.value)} rows={4} maxLength={500} />
+              <button type="button" className="cursor-pointer text-xs font-medium text-primary hover:underline" onClick={() => setShippingAddress(billingAddress)}>Same as billing address</button>
+            </div>
+            <div className={field}>
+              <Label htmlFor="doc-shipdate">Shipping date</Label>
+              <Input id="doc-shipdate" type="date" value={shippingDate ?? ""} onChange={(e) => setShippingDate(e.target.value)} />
+            </div>
+            <div className={field}>
+              <Label htmlFor="doc-shipvia">Ship via</Label>
+              <Input id="doc-shipvia" value={shipVia} onChange={(e) => setShipVia(e.target.value)} maxLength={100} placeholder="e.g. JNE, J&T Express" />
+            </div>
+            <div className={field}>
+              <Label htmlFor="doc-tracking">Tracking no.</Label>
+              <Input id="doc-tracking" value={trackingNo} onChange={(e) => setTrackingNo(e.target.value)} maxLength={100} />
+            </div>
+          </div>
+        ) : null}
       </section>
 
+      {/* Lines */}
       {isTransfer ? null : (
         <section className="card">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-            <h2 className="text-base font-medium">Details</h2>
+            <h2 className="text-base font-medium">{productMode ? "Products" : isExpense ? "Expenses" : type === "receive_money" ? "Received for" : "Payment for"}</h2>
             {activeTaxes.length > 0 ? (
-              <div className="flex items-center gap-2.5">
-                <Switch id="doc-incl" checked={includesTax} onCheckedChange={setIncludesTax} />
-                <Label htmlFor="doc-incl" className="font-normal">Prices include tax</Label>
-              </div>
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                <Switch checked={includesTax} onCheckedChange={setIncludesTax} />Price includes tax
+              </label>
             ) : null}
           </header>
           <div className="overflow-x-auto">
-            <table className="tbl min-w-[860px]">
+            <table className="tbl min-w-[900px]">
               <thead>
                 <tr>
-                  {productMode ? <th className="w-[22%]">Product</th> : null}
-                  <th className={productMode ? "w-[18%]" : "w-[28%]"}>Account{productMode ? "" : " *"}</th>
+                  <th className={productMode ? "w-[24%]" : "w-[30%]"}>{productMode ? "Product" : isExpense ? "Expense account" : type === "receive_money" ? "Receive from (account)" : "Payment for (account)"}</th>
                   <th>Description</th>
-                  {productMode ? <th className="right w-20">Qty</th> : null}
-                  <th className="right w-36">{productMode ? "Unit price" : "Amount"}</th>
-                  {productMode ? <th className="right w-20">Discount %</th> : null}
+                  {productMode ? <><th className="right w-20">Qty</th><th className="w-20">Units</th><th className="right w-36">Unit price</th></> : null}
+                  {isSale ? <th className="right w-20">Disc. %</th> : null}
                   {activeTaxes.length > 0 ? <th className="w-32">Tax</th> : null}
-                  {productMode ? <th className="right w-36">Amount</th> : null}
-                  <th className="w-10"><span className="sr-only">Delete line</span></th>
+                  <th className="right w-36">Amount</th>
+                  <th className="w-10"><span className="sr-only">Remove line</span></th>
                 </tr>
               </thead>
               <tbody>
                 {lines.map((line, index) => {
                   const n = index + 1;
-                  const t = lineTotals({ qty: line.qty, unit_price: line.unit_price, discount_pct: line.discount_pct, rate: rateOf(line.tax_id) }, includesTax);
+                  const lt = lineTotals({ qty: line.qty, unit_price: line.unit_price, discount_pct: isSale ? line.discount_pct : 0, rate: rateOf(line.tax_id) }, includesTax);
                   return (
                     <tr key={line.key} className="align-top [&>td]:py-2">
-                      {productMode ? (
-                        <td>
-                          <ProductSelect aria-label={`Product, line ${n}`} products={products} value={line.product_id} onChange={(id) => pickProduct(line.key, id)} clearable placeholder="Choose a product" />
-                        </td>
-                      ) : null}
-                      <td>
-                        <AccountSelect
-                          aria-label={`Account, line ${n}`}
-                          accounts={accounts}
-                          categories={lineCategories}
-                          value={line.account_id}
-                          onChange={(id) => patch(line.key, { account_id: id })}
-                          clearable={productMode}
-                          placeholder={productMode && line.product_id ? "Automatic from product" : "Choose an account"}
-                        />
+                      <td className="space-y-1.5">
+                        {productMode ? (
+                          <>
+                            <ProductSelect aria-label={`Product, line ${n}`} products={products} value={line.product_id} onChange={(id) => pickProduct(line.key, id)} clearable placeholder="Choose a product" />
+                            {line.product_id ? null : (
+                              <AccountSelect aria-label={`Account, line ${n}`} accounts={accounts} categories={meta.lineCategories ?? undefined} value={line.account_id} onChange={(id) => patch(line.key, { account_id: id })} clearable placeholder="…or an account" />
+                            )}
+                          </>
+                        ) : (
+                          <AccountSelect aria-label={`Account, line ${n}`} accounts={accounts} categories={meta.lineCategories ?? undefined} value={line.account_id} onChange={(id) => patch(line.key, { account_id: id })} placeholder="Choose an account" />
+                        )}
                       </td>
-                      <td>
-                        <Input aria-label={`Description, line ${n}`} value={line.description} onChange={(e) => patch(line.key, { description: e.target.value })} maxLength={300} />
-                      </td>
+                      <td><Input aria-label={`Description, line ${n}`} value={line.description} onChange={(e) => patch(line.key, { description: e.target.value })} maxLength={300} /></td>
                       {productMode ? (
-                        <td><NumberInput aria-label={`Quantity, line ${n}`} value={line.qty} onChange={(qty) => patch(line.key, { qty })} /></td>
+                        <>
+                          <td><NumberInput aria-label={`Quantity, line ${n}`} value={line.qty} onChange={(qty) => patch(line.key, { qty })} /></td>
+                          <td><Input aria-label={`Unit, line ${n}`} value={line.unit} onChange={(e) => patch(line.key, { unit: e.target.value })} maxLength={20} placeholder="pcs" /></td>
+                          <td><MoneyInput aria-label={`Unit price, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price })} /></td>
+                        </>
                       ) : null}
-                      <td><MoneyInput aria-label={`${productMode ? "Unit price" : "Amount"}, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price })} /></td>
-                      {productMode ? (
-                        <td><NumberInput aria-label={`Discount, line ${n}`} value={line.discount_pct} max={100} onChange={(discount_pct) => patch(line.key, { discount_pct })} /></td>
-                      ) : null}
+                      {isSale ? <td><NumberInput aria-label={`Discount, line ${n}`} value={line.discount_pct} max={100} onChange={(discount_pct) => patch(line.key, { discount_pct })} /></td> : null}
                       {activeTaxes.length > 0 ? (
                         <td>
                           <select aria-label={`Tax, line ${n}`} className="field" value={line.tax_id ?? ""} onChange={(e) => patch(line.key, { tax_id: e.target.value || null })}>
                             <option value="">No tax</option>
-                            {activeTaxes.map((tax) => (
-                              <option key={tax.id} value={tax.id}>{tax.name}</option>
-                            ))}
+                            {activeTaxes.map((tax) => <option key={tax.id} value={tax.id}>{tax.name}</option>)}
                           </select>
                         </td>
                       ) : null}
-                      {productMode ? <td className="right num pt-3.5!">{formatRupiah(t.amount).replace("Rp ", "")}</td> : null}
                       <td>
-                        <Button
-                          type="button" variant="ghost" size="icon" aria-label={`Delete line ${n}`} disabled={lines.length === 1}
-                          onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}
-                        >
+                        {productMode
+                          ? <p className="num pt-2 text-right font-medium">{formatRupiah(includesTax ? lt.gross : lt.amount).replace("Rp ", "")}</p>
+                          : <MoneyInput aria-label={`Amount, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price, qty: 1 })} />}
+                      </td>
+                      <td>
+                        <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${n}`} disabled={lines.length === 1}
+                          onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>
                           <Trash2Icon />
                         </Button>
                       </td>
@@ -302,33 +436,98 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-start justify-between gap-6 border-t p-4">
-            <Button type="button" variant="outline" onClick={() => setLines((current) => [...current, blankLine()])}>
-              <PlusIcon />
-              Add line
-            </Button>
-            <dl className="w-full max-w-xs space-y-1.5 sm:ml-auto">
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Subtotal</dt><dd className="num">{formatRupiah(totals.subtotal)}</dd></div>
-              {usesTax ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Tax</dt><dd className="num">{formatRupiah(totals.tax)}</dd></div> : null}
-              <div className="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="num">{formatRupiah(totals.total)}</dd></div>
-            </dl>
+          <div className="border-t px-4 py-3">
+            <Button type="button" variant="outline" onClick={() => setLines((current) => [...current, blankLine()])}><PlusIcon />Add line</Button>
           </div>
         </section>
       )}
 
-      <section className="card space-y-1.5 p-4">
-        <Label htmlFor="doc-memo">Memo</Label>
-        <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} maxLength={500} placeholder="Optional, also recorded in the journal" />
+      {/* Message and memo beside the totals */}
+      <section className="grid gap-6 md:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="space-y-4">
+          {isInvoice ? (
+            <div className={field}>
+              <Label htmlFor="doc-message">Message</Label>
+              <Textarea id="doc-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={1000} placeholder={isSale ? "Shown to the customer on the invoice" : "Note for the vendor"} />
+            </div>
+          ) : null}
+          <div className={field}>
+            <Label htmlFor="doc-memo">Memo</Label>
+            <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} maxLength={500} placeholder="Internal note, also recorded in the journal" />
+          </div>
+        </div>
+
+        {isTransfer ? null : (
+          <div className="card h-fit p-4">
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex justify-between gap-4 font-medium"><dt>Subtotal</dt><dd className="num">{formatRupiah(t.subtotal)}</dd></div>
+              {isSale && t.lineDiscount > 0 ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Discount per lines</dt><dd className="num">{formatRupiah(t.lineDiscount)}</dd></div> : null}
+              {isSale ? (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">Discount</dt>
+                  <dd className="flex items-center gap-2">
+                    <KindToggle label="Discount kind" value={discountType} onChange={setDiscountType} />
+                    {discountType === "pct"
+                      ? <NumberInput aria-label="Discount percent" className="w-20" value={discountValue} max={100} onChange={setDiscountValue} />
+                      : <MoneyInput aria-label="Discount amount" className="w-32" value={discountValue} onChange={setDiscountValue} />}
+                  </dd>
+                </div>
+              ) : null}
+              {isSale && t.discount > 0 ? <div className="flex justify-between gap-4 text-muted-foreground"><dt>Discount amount</dt><dd className="num">−{formatRupiah(t.discount)}</dd></div> : null}
+              {t.tax > 0 ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Tax{includesTax ? " (included)" : ""}</dt><dd className="num">{formatRupiah(t.tax)}</dd></div> : null}
+              {isSale && shipping ? (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">Shipping fee</dt>
+                  <dd><MoneyInput aria-label="Shipping fee" className="w-32" value={shippingFee} onChange={setShippingFee} /></dd>
+                </div>
+              ) : null}
+              <div className="flex justify-between gap-4 border-t border-dashed pt-2.5 text-base font-semibold"><dt>Total</dt><dd className="num">{formatRupiah(t.total)}</dd></div>
+
+              {canWithhold ? (
+                <div className="space-y-2 pt-1">
+                  <label className="flex cursor-pointer items-center gap-2"><Checkbox checked={withholding} onCheckedChange={(on) => setWithholding(on === true)} />Withholding</label>
+                  {withholding ? (
+                    <div className="space-y-2 rounded-lg bg-muted/50 p-2.5">
+                      <div className="flex items-center gap-2">
+                        <KindToggle label="Withholding kind" value={whType} onChange={setWhType} />
+                        {whType === "pct"
+                          ? <NumberInput aria-label="Withholding percent" className="w-20" value={whValue} max={100} onChange={setWhValue} />
+                          : <MoneyInput aria-label="Withholding amount" className="flex-1" value={whValue} onChange={setWhValue} />}
+                        <span className="num ml-auto">−{formatRupiah(t.wh)}</span>
+                      </div>
+                      <AccountSelect aria-label="Withholding account" accounts={accounts} value={whAccountId} onChange={setWhAccountId} placeholder={isSale ? "Account, e.g. prepaid PPh 23" : "Account, e.g. PPh 23 payable"} />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {canDeposit ? (
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer items-center gap-2"><Checkbox checked={deposit} onCheckedChange={(on) => setDeposit(on === true)} />Deposit</label>
+                  {deposit ? (
+                    <div className="space-y-2 rounded-lg bg-muted/50 p-2.5">
+                      <div className="flex items-center gap-2">
+                        <MoneyInput aria-label="Deposit amount" className="flex-1" value={depositAmount} onChange={setDepositAmount} />
+                        <span className="num">−{formatRupiah(t.dep)}</span>
+                      </div>
+                      <AccountSelect aria-label="Deposit account" accounts={accounts} categories={CASH_CATEGORIES} value={depositAccountId} onChange={setDepositAccountId} placeholder={isSale ? "Deposited to" : "Paid from"} />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {isInvoice || t.wh > 0 ? (
+                <div className="flex items-baseline justify-between gap-4 border-t border-dashed pt-2.5 text-lg font-semibold">
+                  <dt>{isInvoice ? "Balance due" : "Paid"}</dt><dd className="num">{formatRupiah(isInvoice ? t.due : t.total - t.wh)}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+        )}
       </section>
 
       <FormError message={error} />
-
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
         <a href={initial ? docHref(type, initial.id) : meta.listHref} className="btn btn-outline">Cancel</a>
-        <Button type="submit" disabled={pending}>
-          {pending ? <Spinner /> : null}
-          {initial ? "Save changes" : `Save ${meta.label.toLowerCase()}`}
-        </Button>
+        <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}{initial ? "Save changes" : `Create ${meta.label.toLowerCase()}`}</Button>
       </div>
     </form>
   );

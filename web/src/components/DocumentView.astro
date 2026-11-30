@@ -47,6 +47,10 @@ const details = [
   ...(doc.cash_account_name ? [{ label: isTransfer ? "From account" : doc.doc_type === "receive_money" ? "Deposit to" : "Paid from", value: doc.cash_account_name }] : []),
   ...(doc.to_account_name ? [{ label: "To account", value: doc.to_account_name }] : []),
   { label: "Reference no.", value: doc.reference },
+  ...(doc.payment_method ? [{ label: "Payment method", value: doc.payment_method }] : []),
+  ...(doc.term_name && doc.due_date ? [{ label: "Term", value: doc.term_name }] : []),
+  ...(doc.billing_address ? [{ label: "Billing address", value: doc.billing_address }] : []),
+  ...((doc.withholding_amount ?? 0) > 0 ? [{ label: "Withholding", value: `Rp ${formatAmount(doc.withholding_amount ?? 0)}${doc.withholding_account_name ? ` · ${doc.withholding_account_name}` : ""}` }] : []),
   { label: "Created", value: `${formatDateTime(doc.created_at)}${doc.created_by_name ? ` by ${doc.created_by_name}` : ""}` },
 ];
 ---

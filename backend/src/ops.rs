@@ -310,8 +310,18 @@ pub static OPS: &[Op] = &[
     cached("contacts.options", &[Tag::Contacts], "
         select coalesce(jsonb_agg(jsonb_build_object(
                  'id', id, 'name', name, 'company', company, 'is_customer', is_customer,
-                 'is_supplier', is_supplier, 'is_active', is_active) order by lower(name)), '[]'::jsonb)
+                 'is_supplier', is_supplier, 'is_active', is_active, 'email', email, 'address', address,
+                 'default_term', default_term) order by lower(name)), '[]'::jsonb)
           from public.fin_contacts where channel is null"),
+    // Jurnal's Terms and Payment methods lists, for the transaction forms.
+    read("terms.list", "
+        select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'days', days, 'is_active', is_active)
+                                  order by sort, days, name), '[]'::jsonb)
+          from public.fin_terms"),
+    read("payment_methods.list", "
+        select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'is_active', is_active)
+                                  order by sort, name), '[]'::jsonb)
+          from public.fin_payment_methods"),
     read("contacts.list", "
         with f as (
           select c.id, c.name, c.company, c.is_customer, c.is_supplier, c.is_employee, c.is_other,
@@ -621,6 +631,18 @@ pub static OPS: &[Op] = &[
                      join public.fin_accounts pa_acc on pa_acc.id = pm.cash_account_id
                     where pa.document_id = d.id), '[]'::jsonb),
                  'journal', public.fin_journal_entry(d.journal_entry_id))
+               -- Jurnal's invoice fields, in a second object: one may take 100 arguments at most.
+               || jsonb_build_object(
+                 'email', d.contact_email, 'billing_address', d.billing_address, 'shipping', d.has_shipping,
+                 'shipping_address', d.shipping_address, 'shipping_date', d.shipping_date, 'ship_via', d.ship_via,
+                 'tracking_no', d.tracking_no, 'shipping_fee', d.shipping_fee,
+                 'discount_type', d.discount_type, 'discount_value', d.discount_value, 'discount_amount', d.discount_amount,
+                 'withholding_type', d.withholding_type, 'withholding_value', d.withholding_value,
+                 'withholding_amount', d.withholding_amount, 'withholding_account_id', d.withholding_account_id,
+                 'withholding_account_name', (select a.code || ' ' || a.name from public.fin_accounts a where a.id = d.withholding_account_id),
+                 'deposit_amount', d.deposit_amount, 'deposit_account_id', d.deposit_account_id,
+                 'deposit_account_name', (select a.name from public.fin_accounts a where a.id = d.deposit_account_id),
+                 'payment_method', d.payment_method)
           from public.fin_documents d
           left join public.fin_contacts c on c.id = d.contact_id
           left join public.fin_accounts ca on ca.id = d.cash_account_id

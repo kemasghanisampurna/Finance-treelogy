@@ -165,7 +165,7 @@ describe("sales invoice → payment", () => {
     await expect(rpc(db, "fin_save_document", json({
       id: invoice, doc_type: "sales_invoice", date: day(-15), contact_id: customer,
       lines: [{ account_id: await accountId(db, "41.01.01"), qty: 1, unit_price: 100_000 }],
-    }))).rejects.toThrow(/less than the payments/);
+    }))).rejects.toThrow(/less than what is already paid/);
 
     await rpc(db, "fin_void_payment", first, "transfer dobel");
     d = await doc(invoice);

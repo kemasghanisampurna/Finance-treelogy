@@ -1,24 +1,16 @@
 ---
 import PageHeader from "@/components/PageHeader.astro";
 import DocumentForm from "@/islands/DocumentForm";
-import { batch } from "@/lib/api";
 import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
 import { canWrite } from "@/lib/permissions";
-import type { AccountOption, ContactOption, ProductOption, Tax } from "@/lib/types";
 import App from "@/layouts/App.astro";
 
 if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/penjualan");
-
-// All four are master data the API serves from memory.
-const data = await batch<{ accounts: AccountOption[]; contacts: ContactOption[]; products: ProductOption[]; taxes: Tax[] }>(Astro.locals, {
-  accounts: { op: "accounts.options" },
-  contacts: { op: "contacts.options" },
-  products: { op: "products.options" },
-  taxes: { op: "taxes.list" },
-});
+const options = await formOptions(Astro.locals);
 ---
 
 <App title="New sales invoice">
   <PageHeader title="New sales invoice" back={{ href: "/penjualan", label: "Sales" }} />
-  <DocumentForm client:load type="sales_invoice" {...data} today={todayISO()} />
+  <DocumentForm client:load type="sales_invoice" {...options} today={todayISO()} />
 </App>

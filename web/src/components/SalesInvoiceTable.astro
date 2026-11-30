@@ -52,7 +52,7 @@ const href = (row: SalesRow) => {
   <tbody>
     {
       rows.map((row) => (
-        <tr class={row.status === "void" ? "text-muted-foreground" : undefined}>
+        <tr data-href={href(row)} class={row.status === "void" ? "text-muted-foreground" : undefined}>
           <td class="whitespace-nowrap align-top">{formatDate(row.date)}</td>
           <td class="align-top">
             <a href={href(row)} class="rowlink font-medium">{row.kind === "invoice" ? `Invoice ${row.number}` : `Order ${row.number}`}</a>

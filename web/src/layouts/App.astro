@@ -154,6 +154,8 @@ const initials =
 </Base>
 
 <script>
+  import { navigate } from "astro:transitions/client";
+
   // Small behaviours for the server-rendered shell. Registered once; the
   // handlers are delegated, so they keep working across page swaps.
   const sidebar = () => document.getElementById("sidebar");
@@ -178,6 +180,17 @@ const initials =
     if (target.closest("[data-logout]")) {
       await fetch("/api/auth/logout", { method: "POST", headers: { "x-requested-with": "fin" } }).catch(() => undefined);
       window.location.assign("/masuk");
+    }
+
+    // A table row with data-href opens like a link, the way Jurnal's lists do. Links,
+    // buttons and form fields inside the row keep their own behaviour, and selecting
+    // text does not count as a click.
+    const row = target.closest<HTMLElement>("tr[data-href]");
+    if (row && !target.closest("a, button, input, select, textarea, label, summary") && !window.getSelection()?.toString()) {
+      const href = row.dataset.href ?? "";
+      const mouse = event as MouseEvent;
+      if (mouse.metaKey || mouse.ctrlKey || mouse.button === 1) window.open(href, "_blank");
+      else navigate(href);
     }
 
     // A dropdown closes when you click one of its items or anywhere outside it.

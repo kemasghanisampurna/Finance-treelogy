@@ -245,6 +245,10 @@
   .tbl-tight td {
     @apply py-1.5;
   }
+  .tbl tr[data-href] {
+    @apply cursor-pointer hover:bg-muted/60;
+  }
+
   .tbl a.rowlink {
     @apply font-medium text-primary underline-offset-4 hover:underline;
   }

@@ -260,7 +260,7 @@ describe("the sales list, as in Jurnal", () => {
     const sales = await call<Sales>("sales.invoices", {});
     expect(sales.total).toBe(3);
     const order = sales.rows.find((r) => r.number === "SP-2611256XPR5WTB")!;
-    expect(order).toMatchObject({ kind: "order", customer: "asihsrihartini", status: "paid", balance_due: 0, total: 565_000, tags: ["Shopee"], ref: "Shopee" });
+    expect(order).toMatchObject({ kind: "order", customer: "asihsrihartini", status: "paid", balance_due: 0, total: 565_000, tags: ["Shopee"], ref: "SP-SP-2611256XPR5WTB" });
     // Due 14 days after the order, as Jurnal showed (25/11 -> 09/12).
     expect(order.due_date).toBe(day(11));
     expect(sales.rows.find((r) => r.number === "SP-BATAL")?.status).toBe("void");
@@ -389,5 +389,42 @@ describe("one clock, UTC+8, as the omnichannel invoices", () => {
       "select order_date::text from public.fin_order_postings where order_id = 'SP-LATE-NIGHT'");
     const next = new Date(Date.parse(`${placed}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     expect(posting.order_date).toBe(next);
+  });
+});
+
+describe("channel orders read as Jurnal's invoices", () => {
+  it("writes the order code omnichannel sent as reference_no", async () => {
+    const code = async (channel: string, id: string, payload: object) =>
+      (await one<{ c: string }>(db, "select public.fin__order_code($1, $2, $3::jsonb) as c", [channel, id, JSON.stringify(payload)])).c;
+    expect(await code("shopify", "#14429", { gateways: ["xendit_invoice"] })).toBe("WA-14429");
+    expect(await code("shopify", "#14430", { gateways: ["Shopify Payments"] })).toBe("WX-14430");
+    expect(await code("shopify", "#14431", { gateways: [] })).toBe("SHF-14431");
+    expect(await code("shopee", "2611014S3022QD", {})).toBe("SP-2611014S3022QD");
+    expect(await code("tokopedia", "5874", {})).toBe("TP-5874");
+    expect(await code("tiktok_shop", "5874", {})).toBe("TT-5874");
+    expect(await code("manual", "CS-031", {})).toBe("CS-031");
+  });
+
+  it("leaves a consignment order unpaid until its payout, and a marketplace order paid", async () => {
+    const placed = `${new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)}T05:00:00Z`;
+    await putOrder(db, {
+      channel: "manual", id: "CS-INV-1", createdAt: placed, stage: "completed", source: "CS", customer: "Toko Uji",
+      lines: [{ sku: "OMC-90-001", qty: 2, unitPrice: 300_000 }],
+    });
+    await putOrder(db, {
+      channel: "shopee", id: "SP-INV-1", createdAt: placed, stage: "completed", buyer: "pembeli",
+      lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 525_000 }],
+    });
+    await db.exec("update public.orders set updated_at = updated_at - interval '1 hour' where id in ('CS-INV-1', 'SP-INV-1')");
+    await rpc(db, "fin_sync_channel_sales", 500);
+    const list = await rpc<{ rows: { id: string; status: string; balance_due: number; ref: string }[] }>(
+      db, "fin_sales_invoices", JSON.stringify({ q: "INV-1" }));
+    const cs = list.rows.find((r) => r.id === "manual:CS-INV-1")!;
+    const sp = list.rows.find((r) => r.id === "shopee:SP-INV-1")!;
+    expect([cs.status, Number(cs.balance_due), cs.ref]).toEqual(["open", 600_000, "CS-INV-1"]);
+    expect([sp.status, Number(sp.balance_due), sp.ref]).toEqual(["paid", 0, "SP-SP-INV-1"]);
+    const order = await rpc<{ open: boolean; code: string; tag: string | null }>(db, "fin_channel_order", "manual", "CS-INV-1");
+    expect(order.open).toBe(true);
+    expect(order.code).toBe("CS-INV-1");
   });
 });

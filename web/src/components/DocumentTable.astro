@@ -44,7 +44,7 @@ const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ??
   <tbody>
     {
       rows.map((doc) => (
-        <tr class={doc.status === "void" ? "text-muted-foreground" : undefined}>
+        <tr data-href={docHref(doc.doc_type, doc.id)} class={doc.status === "void" ? "text-muted-foreground" : undefined}>
           <td class="whitespace-nowrap">{formatDate(doc.date)}</td>
           <td>
             <a href={docHref(doc.doc_type, doc.id)} class="rowlink font-mono text-xs">{doc.doc_no}</a>

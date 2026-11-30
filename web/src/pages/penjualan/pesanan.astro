@@ -4,7 +4,6 @@
  * buyer, with its lines, totals, and where it went in the books.
  */
 import Badge from "@/components/Badge.astro";
-import DetailList from "@/components/DetailList.astro";
 import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
@@ -14,11 +13,12 @@ import type { Channel } from "@/lib/types";
 import { param } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
-type Line = { line_no: number; sku: string | null; raw_sku: string; name: string; qty: number; unit_price: number; unit_discount: number; product_id: string | null };
+type Line = { line_no: number; sku: string | null; raw_sku: string; name: string; product_name: string | null; unit: string | null; qty: number; unit_price: number; unit_discount: number; product_id: string | null };
 type Posting = { state: "posted" | "reversed"; entry_id: string | null; order_date: string; gross: number; shipping: number; tax: number; cogs: number; settlement_id: string | null };
 type Order = {
   channel: string; id: string; created_at: string; stage: string; status: string; total: number; buyer: string;
-  channel_key: string; shipping: number; tracking: string; carrier: string; posting: Posting | null; lines: Line[];
+  channel_key: string; code: string; tag: string | null; email: string | null; phone: string | null; bill_to: string | null; ship_to: string | null;
+  note: string | null; open: boolean; shipping: number; tracking: string; carrier: string; posting: Posting | null; lines: Line[];
 };
 
 const channelParam = param(Astro.url, "kanal");
@@ -36,20 +36,20 @@ const date = posting?.order_date ?? order.created_at.slice(0, 10);
 const due = channel ? addDays(date, channel.term_days) : null;
 const lineAmount = (l: Line) => (l.unit_price - l.unit_discount) * l.qty;
 const subtotal = order.lines.reduce((s, l) => s + lineAmount(l), 0);
-const status = !posting ? { label: "Not posted", tone: "muted" as const } : posting.state === "reversed" ? { label: "Void", tone: "muted" as const } : { label: "Paid", tone: "positive" as const };
-
-const details = [
-  { label: "Customer", value: order.buyer || "–" },
-  { label: "Channel", value: channel?.name ?? order.channel },
-  { label: "Transaction date", value: formatDate(date) },
-  ...(due ? [{ label: "Due date", value: formatDate(due) }] : []),
-  { label: "Courier / tracking no.", value: [order.carrier, order.tracking].filter(Boolean).join(" · ") || "–" },
-  { label: "Received from omnichannel", value: formatDateTime(order.created_at) },
-];
+const status = !posting
+  ? { label: "Not posted", tone: "muted" as const }
+  : posting.state === "reversed"
+    ? { label: "Void", tone: "muted" as const }
+    : order.open
+      ? { label: "Unpaid", tone: "warning" as const }
+      : { label: "Paid", tone: "positive" as const };
+const total = posting?.gross ?? subtotal + order.shipping;
+const balanceDue = posting?.state === "posted" && order.open ? total : 0;
+const tag = order.tag ?? channel?.name ?? null;
 ---
 
 <App title={`Order ${order.id}`}>
-  <PageHeader title={`Order ${order.id}`} back={{ href: "/penjualan", label: "Sales" }}>
+  <PageHeader title={`Sales invoice · Order ${order.id}`} back={{ href: "/penjualan", label: "Sales" }}>
     <span slot="title-extra" class="ml-3 align-middle"><Badge tone={status.tone}>{status.label}</Badge></span>
     <Fragment slot="actions">
       <button type="button" class="btn btn-outline" onclick="window.print()">Print</button>
@@ -57,36 +57,72 @@ const details = [
   </PageHeader>
 
   <div class="space-y-6">
-    <Section><DetailList items={details} /></Section>
+    <Section>
+      <div class="grid gap-6 md:grid-cols-[1fr_auto]">
+        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_1fr_8rem_1fr]">
+          <dt class="text-muted-foreground">Customer</dt><dd class="font-medium">{order.buyer || "–"}</dd>
+          <dt class="text-muted-foreground">Email</dt><dd>{order.email ?? "–"}</dd>
+        </dl>
+        <div class="text-right">
+          <p class="text-lg font-semibold">Balance due <Money value={balanceDue} prefix /></p>
+          {posting?.entry_id ? <a href={`/jurnal/${posting.entry_id}`} class="text-sm text-primary hover:underline">View journal entry</a> : null}
+        </div>
+      </div>
+      <hr class="my-5 border-dashed" />
+      <div class="grid gap-6 text-sm lg:grid-cols-3">
+        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
+          <dt class="text-muted-foreground">Billing address</dt><dd class="whitespace-pre-line">{order.bill_to ?? "–"}</dd>
+          <dt class="text-muted-foreground">Shipping address</dt><dd class="whitespace-pre-line">{order.ship_to ?? "–"}</dd>
+        </dl>
+        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
+          <dt class="text-muted-foreground">Transaction date</dt><dd>{formatDate(date)}</dd>
+          <dt class="text-muted-foreground">Due date</dt><dd>{due ? formatDate(due) : "–"}</dd>
+          <dt class="text-muted-foreground">Term</dt><dd>{channel ? `Net ${channel.term_days}` : "–"}</dd>
+          <dt class="text-muted-foreground">Shipping date</dt><dd>{formatDate(date)}</dd>
+          <dt class="text-muted-foreground">Ship via</dt><dd>{order.carrier || "–"}</dd>
+          <dt class="text-muted-foreground">Tracking no.</dt><dd class="break-all">{order.tracking || "–"}</dd>
+        </dl>
+        <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
+          <dt class="text-muted-foreground">Transaction no.</dt><dd>Order {order.id}</dd>
+          <dt class="text-muted-foreground">Reference no.</dt><dd>{order.code}</dd>
+          <dt class="text-muted-foreground">Channel</dt><dd>{channel?.name ?? order.channel}</dd>
+          <dt class="text-muted-foreground">Tags</dt>
+          <dd>{tag ? <span class="rounded-md bg-muted px-2 py-0.5">{tag}</span> : "–"}</dd>
+          <dt class="text-muted-foreground">Received</dt><dd>{formatDateTime(order.created_at)}</dd>
+          {order.note ? <><dt class="text-muted-foreground">Memo</dt><dd class="whitespace-pre-line">{order.note}</dd></> : null}
+        </dl>
+      </div>
+    </Section>
 
-    {channel ? (
-      <Section title="Tags">
-        <span class="rounded-md bg-muted px-2 py-0.5 text-sm">{channel.name}</span>
-      </Section>
-    ) : null}
-
-    <Section title="Details" flush>
+    <Section flush>
       <table class="tbl">
-        <thead><tr><th>Product</th><th class="right">Qty</th><th class="right">Unit price</th><th class="right">Discount</th><th class="right">Amount</th></tr></thead>
+        <thead><tr><th>Product</th><th>Description</th><th class="right">Qty</th><th>Units</th><th class="right">Unit price</th><th class="right">Discount</th><th class="right">Tax</th><th class="right">Amount</th></tr></thead>
         <tbody>
           {order.lines.map((l) => (
             <tr>
               <td>
-                {l.product_id ? <a href={`/produk/${l.product_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{l.sku}</span> {l.name}</a> : <><span class="font-mono text-xs text-muted-foreground">{l.sku ?? l.raw_sku}</span> {l.name}</>}
+                {l.product_id ? <a href={`/produk/${l.product_id}`} class="rowlink">{l.product_name ?? l.name}</a> : <span>{l.name}</span>}
+                <span class="block font-mono text-xs text-muted-foreground">{l.sku ?? l.raw_sku}</span>
               </td>
+              <td class="max-w-72">{l.name}</td>
               <td class="right num">{formatQty(l.qty)}</td>
+              <td class="capitalize">{l.unit ?? "pcs"}</td>
               <td class="right"><Money value={l.unit_price} /></td>
               <td class="right"><Money value={l.unit_discount * l.qty} dash /></td>
+              <td class="right text-muted-foreground">–</td>
               <td class="right"><Money value={lineAmount(l)} /></td>
             </tr>
           ))}
         </tbody>
       </table>
+      <p class="px-4 pb-3 text-sm text-muted-foreground">Showing {order.lines.length} of {order.lines.length} {order.lines.length === 1 ? "product" : "products"}</p>
       <dl slot="footer" class="ml-auto w-full max-w-xs space-y-1.5 border-t p-4 sm:border-t-0">
         <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Subtotal</dt><dd><Money value={subtotal} prefix /></dd></div>
         {order.shipping > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Shipping</dt><dd><Money value={order.shipping} prefix /></dd></div> : null}
-        <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={posting?.gross ?? subtotal + order.shipping} prefix /></dd></div>
-        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Balance due</dt><dd><Money value={0} prefix /></dd></div>
+        {posting?.tax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Of which VAT</dt><dd><Money value={posting.tax} prefix /></dd></div> : null}
+        <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={total} prefix /></dd></div>
+        {total - balanceDue > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Paid</dt><dd><Money value={total - balanceDue} prefix /></dd></div> : null}
+        <div class="flex justify-between gap-4"><dt class="font-medium">Balance due</dt><dd class="font-medium"><Money value={balanceDue} prefix /></dd></div>
       </dl>
     </Section>
 

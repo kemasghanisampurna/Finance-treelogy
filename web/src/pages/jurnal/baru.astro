@@ -1,17 +1,20 @@
 ---
 import PageHeader from "@/components/PageHeader.astro";
 import JournalForm from "@/islands/JournalForm";
-import { query } from "@/lib/api";
+import { batch } from "@/lib/api";
 import { todayISO } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
-import type { AccountOption } from "@/lib/types";
+import type { AccountOption, Tag } from "@/lib/types";
 import App from "@/layouts/App.astro";
 
 if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/jurnal");
-const accounts = await query<AccountOption[]>(Astro.locals, "accounts.options");
+const { accounts, tags } = await batch<{ accounts: AccountOption[]; tags: Tag[] }>(Astro.locals, {
+  accounts: { op: "accounts.options" },
+  tags: { op: "tags.list" },
+});
 ---
 
 <App title="New journal entry">
-  <PageHeader title="New journal entry" back={{ href: "/jurnal", label: "Journal entries" }} />
-  <JournalForm client:load accounts={accounts} today={todayISO()} />
+  <PageHeader title="New journal entry" description="Record an adjustment that has no form of its own. Debit and credit must be equal." back={{ href: "/jurnal", label: "Journal entries" }} />
+  <JournalForm client:load accounts={accounts} tags={tags} today={todayISO()} />
 </App>

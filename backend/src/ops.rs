@@ -589,7 +589,9 @@ pub static OPS: &[Op] = &[
                  'tax_total', d.tax_total, 'total', d.total, 'amount_paid', d.amount_paid, 'balance_due', d.balance_due,
                  'reference', d.reference, 'memo', d.memo, 'created_at', d.created_at, 'updated_at', d.updated_at,
                  'voided_at', d.voided_at, 'void_reason', d.void_reason,
+                 'message', d.message, 'term_name', d.term_name, 'order_no', d.order_no,
                  'contact_id', d.contact_id, 'contact_name', c.name,
+                 'contact_email', nullif(c.email, ''), 'contact_address', nullif(c.address, ''),
                  'cash_account_id', d.cash_account_id, 'cash_account_name', ca.code || ' ' || ca.name,
                  'to_account_id', d.to_account_id, 'to_account_name', ta.code || ' ' || ta.name,
                  'created_by_name', (select coalesce(nullif(m.full_name, ''), m.email) from public.fin_members m where m.user_id = d.created_by),
@@ -599,6 +601,7 @@ pub static OPS: &[Op] = &[
                  'lines', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'line_no', l.line_no, 'product_id', l.product_id, 'sku', p.sku, 'product_name', p.name,
+                            'unit', coalesce(nullif(l.unit, ''), p.unit),
                             'account_id', l.account_id, 'account_code', a.code, 'account_name', a.name,
                             'description', l.description, 'qty', l.qty, 'unit_price', l.unit_price,
                             'discount_pct', l.discount_pct, 'tax_id', l.tax_id, 'tax_name', t.name,
@@ -611,7 +614,8 @@ pub static OPS: &[Op] = &[
                  'payments', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'id', pm.id, 'pay_no', pm.pay_no, 'date', pm.date, 'status', pm.status, 'amount', pa.amount,
-                            'reference', pm.reference, 'account_name', pa_acc.code || ' ' || pa_acc.name) order by pm.date, pm.pay_no)
+                            'reference', pm.reference, 'account_name', pa_acc.code || ' ' || pa_acc.name,
+                            'account_label', pa_acc.name, 'method', pm.method, 'direction', pm.direction) order by pm.date, pm.pay_no)
                      from public.fin_payment_allocations pa
                      join public.fin_payments pm on pm.id = pa.payment_id
                      join public.fin_accounts pa_acc on pa_acc.id = pm.cash_account_id

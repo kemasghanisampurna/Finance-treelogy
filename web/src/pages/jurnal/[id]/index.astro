@@ -59,6 +59,7 @@ const origin =
         items={[
           { label: "Date", value: formatDate(entry.date) },
           { label: "Memo", value: entry.memo },
+          ...(entry.tags?.length ? [{ label: "Tags", value: entry.tags.map((t) => t.name).join(", ") }] : []),
           { label: "Created", value: `${formatDateTime(entry.created_at)}${entry.created_by_name ? ` by ${entry.created_by_name}` : " by the system"}` },
           ...(entry.status === "void" ? [{ label: "Voided", value: `${formatDateTime(entry.voided_at)}${entry.void_reason ? ` · ${entry.void_reason}` : ""}` }] : []),
         ]}

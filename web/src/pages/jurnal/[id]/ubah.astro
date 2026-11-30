@@ -4,14 +4,15 @@ import JournalForm from "@/islands/JournalForm";
 import { UUID_RE, batch } from "@/lib/api";
 import { todayISO } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
-import type { AccountOption, JournalEntry } from "@/lib/types";
+import type { AccountOption, JournalEntry, Tag } from "@/lib/types";
 import App from "@/layouts/App.astro";
 
 const { id } = Astro.params;
 if (!id || !UUID_RE.test(id)) return Astro.rewrite("/404");
-const { entry, accounts } = await batch<{ entry: JournalEntry | null; accounts: AccountOption[] }>(Astro.locals, {
+const { entry, accounts, tags } = await batch<{ entry: JournalEntry | null; accounts: AccountOption[]; tags: Tag[] }>(Astro.locals, {
   entry: { op: "journal.get", args: { id } },
   accounts: { op: "accounts.options" },
+  tags: { op: "tags.list" },
 });
 if (!entry) return Astro.rewrite("/404");
 if (!canWrite(Astro.locals.me.role) || entry.source !== "manual" || entry.status !== "posted") return Astro.redirect(`/jurnal/${id}`);
@@ -19,5 +20,5 @@ if (!canWrite(Astro.locals.me.role) || entry.source !== "manual" || entry.status
 
 <App title={`Edit ${entry.entry_no}`}>
   <PageHeader title={`Edit journal entry ${entry.entry_no}`} back={{ href: `/jurnal/${id}`, label: entry.entry_no }} />
-  <JournalForm client:load accounts={accounts} today={todayISO()} initial={entry} />
+  <JournalForm client:load accounts={accounts} tags={tags} today={todayISO()} initial={entry} />
 </App>

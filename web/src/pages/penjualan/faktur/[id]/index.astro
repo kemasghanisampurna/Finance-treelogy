@@ -1,5 +1,5 @@
 ---
-import DocumentView from "@/components/DocumentView.astro";
+import InvoiceView from "@/components/InvoiceView.astro";
 import { loadDocument } from "@/lib/pages";
 import App from "@/layouts/App.astro";
 
@@ -8,5 +8,5 @@ if (!found) return Astro.rewrite("/404");
 ---
 
 <App title={`Invoice ${found.doc.doc_no}`}>
-  <DocumentView doc={found.doc} accounts={found.accounts} tags={found.tags} />
+  <InvoiceView doc={found.doc} accounts={found.accounts} tags={found.tags} />
 </App>

@@ -212,8 +212,17 @@
   .field {
     @apply h-8 w-full min-w-0 rounded-lg border border-input bg-card px-2.5 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40;
   }
+  /* Dropdowns. A native <select> everywhere (keyboard, screen readers and mobile
+     pickers keep working); styled as a field with a chevron, and a filter that is
+     narrowing a list reads as switched on. */
   select.field {
-    @apply pr-7;
+    @apply h-9 cursor-pointer appearance-none bg-no-repeat pr-9 hover:border-foreground/25;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b887e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+    background-size: 1rem;
+  }
+  select.field:has(option:checked:not([value=""])) {
+    @apply border-primary/50 bg-primary/6 font-medium text-foreground;
   }
 
   .card {
@@ -327,5 +336,105 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* Where the browser lets a <select> be styled to the end (Chrome's customizable
+   select), its list opens as a proper menu: a floating card, roomy rows, the
+   current choice marked with a check, the row under the pointer highlighted. */
+@supports (appearance: base-select) {
+  select.field,
+  select.field::picker(select) {
+    appearance: base-select;
+  }
+  select.field {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background-image: none;
+    padding-right: 0.625rem;
+  }
+  select.field::picker-icon {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    margin-left: auto;
+    flex: none;
+    background-color: var(--muted-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate 0.2s ease;
+  }
+  select.field:open::picker-icon {
+    rotate: 180deg;
+  }
+  select.field::picker(select) {
+    min-width: anchor-size(width);
+    max-height: min(22rem, 60vh);
+    overflow-y: auto;
+    margin-block: 0.375rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 16px 36px -12px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.06);
+    opacity: 0;
+    translate: 0 -4px;
+    transition: opacity 0.15s ease, translate 0.15s ease, display 0.15s allow-discrete, overlay 0.15s allow-discrete;
+  }
+  select.field:open::picker(select) {
+    opacity: 1;
+    translate: 0 0;
+  }
+  @starting-style {
+    select.field:open::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  select.field option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0.4rem 0.625rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  select.field option:hover,
+  select.field option:focus-visible {
+    background: var(--accent);
+    outline: none;
+  }
+  select.field option:checked {
+    font-weight: 600;
+    color: var(--primary);
+  }
+  select.field option::checkmark {
+    order: 1;
+    margin-left: auto;
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  /* The first, empty choice ("All status", "All tags") is a reset, set apart. */
+  select.field option[value=""] {
+    color: var(--muted-foreground);
+  }
+  select.field option[value=""]:checked {
+    color: var(--foreground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  select.field::picker-icon,
+  select.field::picker(select) {
+    transition: none;
   }
 }

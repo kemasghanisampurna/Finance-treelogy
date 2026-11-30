@@ -1,0 +1,243 @@
+---
+/**
+ * A sales or purchase invoice, read the way Jurnal shows one: who it is with and
+ * what is still owed first, then its dates and numbers, the lines, the totals
+ * beside the message and memo, and the payments that settled it.
+ */
+import { ArrowUpRightIcon, MailIcon, PencilIcon, PrinterIcon } from "lucide-react";
+
+import ConfirmButton from "@/islands/ConfirmButton";
+import PaymentDialog from "@/islands/PaymentDialog";
+import TagPicker from "@/islands/TagPicker";
+import { DOC_META, docHref } from "@/lib/constants";
+import { addDays, formatDate, formatDateTime, formatQty, todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { AccountOption, DocumentDetail, Tag } from "@/lib/types";
+
+import Badge from "./Badge.astro";
+import DocStatus from "./DocStatus.astro";
+import Money from "./Money.astro";
+import PageHeader from "./PageHeader.astro";
+
+interface Props {
+  doc: DocumentDetail;
+  accounts: AccountOption[];
+  tags?: Tag[];
+}
+const { doc, accounts, tags = [] } = Astro.props;
+const me = Astro.locals.me;
+const meta = DOC_META[doc.doc_type];
+const isSale = doc.doc_type === "sales_invoice";
+const contactWord = isSale ? "Customer" : "Vendor";
+const docTags = doc.tag_list ?? [];
+const editable = canWrite(me.role) && doc.status !== "void";
+const locked = Boolean(me.lockDate) && doc.date <= me.lockDate!;
+const payable = editable && (doc.status === "open" || doc.status === "partial");
+const paid = Math.max(doc.total - doc.balance_due, 0);
+const paidPct = doc.total > 0 ? Math.min(100, Math.round((paid / doc.total) * 100)) : 0;
+const overdue = doc.balance_due > 0 && Boolean(doc.due_date) && doc.due_date! < todayISO();
+const termDays = doc.due_date ? Math.round((Date.parse(doc.due_date) - Date.parse(doc.date)) / 86_400_000) : null;
+const term = doc.term_name || (termDays === null ? "–" : termDays === 0 ? "Due on receipt" : `Net ${termDays}`);
+const hasTax = doc.lines.some((l) => l.tax_id) || doc.tax_total !== 0;
+const hasDiscount = doc.lines.some((l) => l.discount_pct > 0);
+const taxNames = [...new Set(doc.lines.map((l) => l.tax_name).filter(Boolean))].join(", ");
+const livePayments = doc.payments.filter((p) => p.status !== "void");
+// A due date close enough to matter is worth saying in words.
+const dueHint = doc.balance_due > 0 && doc.due_date
+  ? overdue ? "overdue" : doc.due_date <= addDays(todayISO(), 7) ? "due this week" : null
+  : null;
+---
+
+<PageHeader title={`${meta.label} ${doc.doc_no}`} back={{ href: meta.listHref, label: meta.label }}>
+  <span slot="title-extra" class="ml-3 align-middle"><DocStatus status={doc.status} dueDate={doc.due_date} /></span>
+  <Fragment slot="actions">
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Print</button>
+    {
+      editable && !locked ? (
+        <>
+          <a href={`${docHref(doc.doc_type, doc.id)}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Edit</a>
+          <ConfirmButton client:idle op="document.void" args={{ id: doc.id }} label="Void"
+            title={`Void ${meta.label.toLowerCase()} ${doc.doc_no}?`}
+            description="Its journal entry is voided too, and this transaction no longer counts in reports. The number stays on record as an audit trail."
+            confirmLabel="Yes, void" withReason success={`${doc.doc_no} voided.`} />
+        </>
+      ) : null
+    }
+    {
+      payable ? (
+        <PaymentDialog client:idle direction={isSale ? "in" : "out"}
+          document={{ id: doc.id, doc_no: doc.doc_no, balance_due: doc.balance_due, contact_name: doc.contact_name }}
+          accounts={accounts} today={todayISO()} />
+      ) : null
+    }
+  </Fragment>
+</PageHeader>
+
+{
+  doc.status === "void" ? (
+    <p class="card mb-6 p-3 text-muted-foreground">Voided {formatDateTime(doc.voided_at)}{doc.void_reason ? ` · reason: ${doc.void_reason}` : ""}.</p>
+  ) : locked ? (
+    <p class="card mb-6 p-3 text-muted-foreground" data-print="hide">This transaction falls in a locked period (through {formatDate(me.lockDate)}), so it cannot be edited.</p>
+  ) : null
+}
+
+<div class="space-y-6">
+  <!-- Who, and what is still owed -->
+  <section class="card">
+    <div class="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
+      <div class="min-w-0 space-y-3">
+        <div>
+          <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{contactWord}</p>
+          {doc.contact_id
+            ? <a href={`/kontak/${doc.contact_id}`} class="mt-0.5 inline-flex items-center gap-1 text-lg font-semibold text-primary hover:underline">{doc.contact_name}<ArrowUpRightIcon className="size-4" aria-hidden="true" /></a>
+            : <p class="mt-0.5 text-lg font-semibold">–</p>}
+        </div>
+        <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div class="min-w-0">
+            <dt class="text-muted-foreground">Email</dt>
+            <dd class="mt-0.5 [overflow-wrap:anywhere]">{doc.contact_email ? <a href={`mailto:${doc.contact_email}`} class="inline-flex items-center gap-1.5 hover:underline"><MailIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />{doc.contact_email}</a> : "–"}</dd>
+          </div>
+          <div class="min-w-0">
+            <dt class="text-muted-foreground">{isSale ? "Billing address" : "Vendor address"}</dt>
+            <dd class="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{doc.contact_address ?? "–"}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="rounded-lg border bg-muted/40 p-4">
+        <p class="text-sm text-muted-foreground">Balance due</p>
+        <p class={`num mt-1 text-3xl font-semibold tracking-tight ${doc.balance_due > 0 ? (overdue ? "text-negative" : "") : "text-positive"}`}>
+          <Money value={doc.status === "void" ? 0 : doc.balance_due} prefix />
+        </p>
+        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-border" role="progressbar" aria-label="Paid" aria-valuenow={paidPct} aria-valuemin="0" aria-valuemax="100">
+          <div class="h-full rounded-full bg-positive" style={`width:${paidPct}%`}></div>
+        </div>
+        <p class="mt-2 text-xs text-muted-foreground"><span class="num">{paidPct}%</span> paid · <Money value={paid} prefix /> of <Money value={doc.total} prefix /></p>
+        {doc.journal ? <a href={`/jurnal/${doc.journal.id}`} class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">View journal entry<ArrowUpRightIcon className="size-3.5" aria-hidden="true" /></a> : null}
+      </div>
+    </div>
+
+    <!-- Dates, numbers, tags -->
+    <dl class="grid gap-x-8 gap-y-4 border-t border-dashed px-5 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2.5">
+        <dt class="text-muted-foreground">Transaction date</dt><dd>{formatDate(doc.date)}</dd>
+        <dt class="text-muted-foreground">Due date</dt>
+        <dd>{doc.due_date ? formatDate(doc.due_date) : "–"}{dueHint ? <span class={`ml-2 text-xs font-medium ${overdue ? "text-negative" : "text-warning"}`}>{dueHint}</span> : null}</dd>
+        <dt class="text-muted-foreground">Term</dt><dd>{term}</dd>
+      </div>
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2.5 [&_dd]:[overflow-wrap:anywhere]">
+        <dt class="text-muted-foreground">Transaction no.</dt><dd class="font-medium">{meta.label} #{doc.doc_no}</dd>
+        <dt class="text-muted-foreground">Reference no.</dt><dd>{doc.reference || "–"}</dd>
+        {doc.order_no ? <><dt class="text-muted-foreground">Order no.</dt><dd>{doc.order_no}</dd></> : null}
+      </div>
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-y-2.5">
+        <dt class="pt-0.5 text-muted-foreground">Tags</dt>
+        <dd class="flex flex-wrap items-center gap-1.5">
+          {docTags.map((tag) => <span class="rounded-md bg-muted px-2 py-0.5">{tag.name}</span>)}
+          {docTags.length === 0 && !editable ? "–" : null}
+          {editable ? <TagPicker client:idle documentId={doc.id} selected={docTags} tags={tags} /> : null}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- Lines -->
+  <section class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="tbl min-w-[720px]">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Description</th>
+            <th class="right">Qty</th>
+            <th>Units</th>
+            <th class="right">Unit price</th>
+            {hasDiscount ? <th class="right">Discount</th> : null}
+            {hasTax ? <th>Tax</th> : null}
+            <th class="right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {doc.lines.map((line) => (
+            <tr>
+              <td class="max-w-64">
+                {line.product_id
+                  ? <a href={`/produk/${line.product_id}`} class="rowlink">{line.product_name}</a>
+                  : <span class="font-medium">{line.account_name}</span>}
+                <span class="block font-mono text-xs text-muted-foreground">{line.product_id ? line.sku : line.account_code}</span>
+              </td>
+              <td class="max-w-80 text-muted-foreground">{line.description && line.description !== line.product_name ? line.description : "–"}</td>
+              <td class="right num">{formatQty(line.qty)}</td>
+              <td>{line.unit || "–"}</td>
+              <td class="right"><Money value={line.unit_price} /></td>
+              {hasDiscount ? <td class="right num">{line.discount_pct > 0 ? `${formatQty(line.discount_pct)}%` : "–"}</td> : null}
+              {hasTax ? <td>{line.tax_name ?? "–"}</td> : null}
+              <td class="right font-medium"><Money value={line.tax_id && doc.price_includes_tax ? Math.round(line.qty * line.unit_price * (1 - line.discount_pct / 100) * 100) / 100 : line.amount} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="border-t px-4 py-2.5 text-xs text-muted-foreground">Showing {doc.lines.length} of {doc.lines.length} {doc.lines.length === 1 ? "line" : "lines"}</p>
+  </section>
+
+  <!-- Message, memo and totals -->
+  <section class="card grid gap-8 p-5 md:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+    <dl class="grid h-fit grid-cols-[6rem_minmax(0,1fr)] gap-y-3 text-sm [&_dd]:[overflow-wrap:anywhere]">
+      <dt class="text-muted-foreground">Message</dt><dd class="whitespace-pre-line">{doc.message || "–"}</dd>
+      <dt class="text-muted-foreground">Memo</dt><dd class="whitespace-pre-line">{doc.memo || "–"}</dd>
+    </dl>
+    <dl class="space-y-2.5 text-sm">
+      <div class="flex justify-between gap-4"><dt class="font-medium">Subtotal</dt><dd class="font-medium"><Money value={doc.subtotal} prefix /></dd></div>
+      {doc.tax_total !== 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">{taxNames || "Tax"}{doc.price_includes_tax ? " (included)" : ""}</dt><dd><Money value={doc.tax_total} prefix /></dd></div> : null}
+      <div class="flex justify-between gap-4 border-t border-dashed pt-2.5 text-base font-semibold"><dt>Total</dt><dd><Money value={doc.total} prefix /></dd></div>
+      <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Payment paid</dt><dd><Money value={paid} prefix /></dd></div>
+      <div class="flex items-baseline justify-between gap-4 border-t border-dashed pt-2.5 text-lg font-semibold"><dt>Balance due</dt><dd class={doc.balance_due > 0 ? undefined : "text-positive"}><Money value={doc.status === "void" ? 0 : doc.balance_due} prefix /></dd></div>
+    </dl>
+  </section>
+
+  <!-- Payments -->
+  <section class="card overflow-hidden">
+    <div class="flex items-center justify-between gap-3 border-b px-4 py-3">
+      <h2 class="font-semibold">Payments <span class="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{livePayments.length}</span></h2>
+    </div>
+    {
+      doc.payments.length ? (
+        <div class="overflow-x-auto">
+          <table class="tbl min-w-[720px]">
+            <thead><tr><th>Date</th><th>Number</th><th>{isSale ? "Deposit to" : "Pay from"}</th><th>Payment method</th><th>Status</th><th class="right">Amount</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {doc.payments.map((pm) => (
+                <tr class={pm.status === "void" ? "text-muted-foreground" : undefined}>
+                  <td class="whitespace-nowrap">{formatDate(pm.date)}</td>
+                  <td>
+                    <span class={`font-medium ${pm.status === "void" ? "line-through" : ""}`}>{pm.pay_no}</span>
+                    <span class="block text-xs text-muted-foreground">{pm.reference || `${meta.label} #${doc.doc_no}`}</span>
+                  </td>
+                  <td>{pm.account_label ?? pm.account_name}</td>
+                  <td>{pm.method || "–"}</td>
+                  <td>{pm.status === "void" ? <Badge tone="muted">Void</Badge> : <Badge tone="positive">Paid</Badge>}</td>
+                  <td class="right font-medium"><Money value={pm.amount} /></td>
+                  <td class="right" data-print="hide">
+                    {pm.status !== "void" && editable && !pm.pay_no.startsWith("PO-") ? (
+                      <ConfirmButton client:visible op="payment.void" args={{ id: pm.id }} label="Void"
+                        title={`Void payment ${pm.pay_no}?`}
+                        description="The payment's journal entry is voided and the balance due goes back to what it was before this payment."
+                        confirmLabel="Yes, void" withReason success={`Payment ${pm.pay_no} voided.`} variant="ghost" size="sm" />
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p class="px-4 py-6 text-sm text-muted-foreground">No payments yet.{payable ? ` Use “Record payment” above when the ${isSale ? "customer pays" : "vendor is paid"}.` : ""}</p>
+      )
+    }
+  </section>
+
+  <p class="text-sm text-muted-foreground">
+    Last updated {formatDateTime(doc.updated_at)}{doc.created_by_name ? ` · created by ${doc.created_by_name}` : ""}
+  </p>
+</div>

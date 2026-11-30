@@ -444,3 +444,23 @@ describe("channel orders read as Jurnal's invoices", () => {
     expect(sale.payments.map((pm) => [pm.kind, pm.deposit_code, Number(pm.amount)])).toEqual([["deposit", "11.00.11", 525_000]]);
   });
 });
+
+describe("journal entries as Jurnal's form", () => {
+  it("takes its own transaction number and tags, and refuses a number already used", async () => {
+    const accountant = await createMember(db, "jurnal-umum@example.test", "accountant");
+    const tag = await write<string>("tag.save", { name: "Test JE" }, accountant);
+    const bank = await accountId(db, "11.02.04");
+    const fee = await accountId(db, "62.07.01");
+    const lines = [{ account_id: fee, debit: 2_500 }, { account_id: bank, credit: 2_500 }];
+    const id = await write<string>("journal.save", { entry_no: "BCA-TEST-001", date: "2026-11-30", memo: "Biaya admin", tag_ids: [tag], lines }, accountant);
+    const entry = await call<{ entry_no: string; tags: { name: string }[] }>("journal.get", { id });
+    expect(entry.entry_no).toBe("BCA-TEST-001");
+    expect(entry.tags.map((t) => t.name)).toEqual(["Test JE"]);
+    await expect(write("journal.save", { entry_no: "BCA-TEST-001", date: "2026-11-30", lines }, accountant)).rejects.toThrow(/already used/);
+    const auto = await write<string>("journal.save", { entry_no: "", date: "2026-11-30", lines }, accountant);
+    expect((await call<{ entry_no: string }>("journal.get", { id: auto })).entry_no).toMatch(/^JE-/);
+    // Saving without tag_ids keeps the tags it has.
+    await write("journal.save", { id, date: "2026-11-30", memo: "Biaya admin bank", lines }, accountant);
+    expect((await call<{ tags: unknown[] }>("journal.get", { id })).tags).toHaveLength(1);
+  });
+});

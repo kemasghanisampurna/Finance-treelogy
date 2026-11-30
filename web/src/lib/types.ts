@@ -155,6 +155,7 @@ export type DocumentLine = {
   tax_name: string | null;
   amount: number;
   tax_amount: number;
+  unit?: string | null;
 };
 
 export type JournalLine = {
@@ -186,6 +187,7 @@ export type JournalEntry = {
   void_reason?: string;
   voided_at?: string | null;
   document?: { id: string; doc_type: DocType; doc_no: string } | null;
+  tags?: { id: string; name: string }[];
 };
 
 export type DocumentDetail = Omit<DocumentListRow, "cash_account_name" | "to_account_name"> & {
@@ -199,10 +201,15 @@ export type DocumentDetail = Omit<DocumentListRow, "cash_account_name" | "to_acc
   cash_account_name: string | null;
   to_account_name: string | null;
   created_by_name: string | null;
+  message?: string;
+  term_name?: string;
+  order_no?: string;
+  contact_email?: string | null;
+  contact_address?: string | null;
   lines: DocumentLine[];
   payments: {
     id: string; pay_no: string; date: string; status: "posted" | "void"; amount: number;
-    reference: string; account_name: string;
+    reference: string; account_name: string; account_label?: string; method?: string; direction?: "in" | "out";
   }[];
   journal: JournalEntry | null;
   tag_list?: { id: string; name: string }[];

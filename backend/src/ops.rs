@@ -560,6 +560,10 @@ pub static OPS: &[Op] = &[
                   or d.cash_account_id = ($1->>'account_id')::uuid or d.to_account_id = ($1->>'account_id')::uuid)
              and (nullif($1->>'tag_id', '') is null
                   or exists (select 1 from public.fin_document_tags dt where dt.document_id = d.id and dt.tag_id = ($1->>'tag_id')::uuid))
+             -- Category: the account of the first line, as the list shows it.
+             and (nullif($1->>'category_id', '') is null
+                  or (select l.account_id from public.fin_document_lines l where l.document_id = d.id
+                       order by l.line_no limit 1) = ($1->>'category_id')::uuid)
              and (coalesce($1->>'q', '') = ''
                   or d.doc_no ilike '%' || ($1->>'q') || '%' or d.reference ilike '%' || ($1->>'q') || '%'
                   or d.memo ilike '%' || ($1->>'q') || '%' or c.name ilike '%' || ($1->>'q') || '%')
@@ -619,6 +623,17 @@ pub static OPS: &[Op] = &[
           left join public.fin_accounts ta on ta.id = d.to_account_id
          where d.id = ($1->>'id')::uuid"),
     read("documents.stats", "select public.fin_document_stats(string_to_array($1->>'types', ','))"),
+    // The categories (first line's account) the documents of these types use, for the filter.
+    read("documents.categories", "
+        select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'code', a.code, 'name', a.name, 'documents', x.n)
+                                  order by a.name, a.code), '[]'::jsonb)
+          from (select fl.account_id, count(*) as n
+                  from public.fin_documents d
+                  cross join lateral (select l.account_id from public.fin_document_lines l
+                                       where l.document_id = d.id order by l.line_no limit 1) fl
+                 where d.doc_type = any (string_to_array($1->>'types', ','))
+                 group by fl.account_id) x
+          join public.fin_accounts a on a.id = x.account_id"),
     // Jurnal's sales list: typed-in invoices and every channel order, one list.
     read("sales.invoices", "select public.fin_sales_invoices($1)"),
     read("documents.open", "

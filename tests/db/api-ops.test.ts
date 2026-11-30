@@ -156,6 +156,17 @@ describe("reports added for parity with Mekari Jurnal", () => {
     const list = await call<List>("documents.list", { types: "expense" });
     expect(list.rows.map((r) => r.category)).toEqual(["Payroll Expenses:Admin/Office - Payroll Expenses", "Payroll Expenses:Admin/Office - Payroll Expenses"]);
   });
+
+  it("filters the expense list by category", async () => {
+    type Cat = { id: string; code: string; documents: number };
+    const cats = await call<Cat[]>("documents.categories", { types: "expense" });
+    expect(cats.map((c) => [c.code, c.documents])).toEqual([["62.01.01", 2]]);
+    const hit = await call<{ total: number }>("documents.list", { types: "expense", category_id: cats[0].id });
+    expect(hit.total).toBe(2);
+    const other = await call<Cat[]>("documents.categories", { types: "purchase_invoice" });
+    const miss = await call<{ total: number }>("documents.list", { types: "expense", category_id: other[0]?.id ?? "00000000-0000-0000-0000-000000000000" });
+    expect(miss.total).toBe(0);
+  });
 });
 
 /** The write operations declared in ops.rs, with `done!(...)` expanded as the macro does. */

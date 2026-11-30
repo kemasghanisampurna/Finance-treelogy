@@ -29,21 +29,24 @@ interface Props {
 }
 const { types, contactLabel, noun, variant, emptyTitle, emptyDescription, showCategory = false } = Astro.props;
 const url = Astro.url;
-const filtered = Boolean(param(url, "status") || param(url, "q") || param(url, "tag"));
+const filtered = Boolean(param(url, "status") || param(url, "q") || param(url, "tag") || param(url, "category"));
 
-const { stats, list, tags, recent } = await batch<{ stats: DocumentStats; list: DocumentList; tags: Tag[]; recent?: DocumentList }>(Astro.locals, {
+type Category = { id: string; code: string; name: string; documents: number };
+const { stats, list, tags, categories, recent } = await batch<{ stats: DocumentStats; list: DocumentList; tags?: Tag[]; categories?: Category[]; recent?: DocumentList }>(Astro.locals, {
   stats: { op: "documents.stats", args: { types: types.join(",") } },
   list: {
     op: "documents.list",
     args: {
-      types: types.join(","), status: param(url, "status"), q: param(url, "q"), tag_id: param(url, "tag"),
+      types: types.join(","), status: param(url, "status"), q: param(url, "q"), tag_id: param(url, "tag"), category_id: param(url, "category"),
       limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
     },
   },
-  tags: { op: "tags.list" },
+  // Expenses filter by category, as Jurnal's expense list does; the others by tag.
+  ...(showCategory ? { categories: { op: "documents.categories", args: { types: types.join(",") } } } : { tags: { op: "tags.list" } }),
   ...(variant === "expense" ? { recent: { op: "documents.list", args: { types: types.join(","), from: addDays(todayISO(), -30), limit: 1 } } } : {}),
 });
-const tagOptions = tags.filter((tag) => tag.is_active || tag.id === param(url, "tag"));
+const tagOptions = (tags ?? []).filter((tag) => tag.is_active || tag.id === param(url, "tag"));
+const category = param(url, "category");
 const status = param(url, "status");
 ---
 
@@ -76,7 +79,12 @@ const status = param(url, "status");
       <option value="void" selected={status === "void"}>Void</option>
     </select>
     {
-      tagOptions.length > 0 ? (
+      showCategory ? (
+        <select name="category" class="field w-56" aria-label="Filter by category">
+          <option value="">All categories</option>
+          {(categories ?? []).map((c) => <option value={c.id} selected={category === c.id}>{c.name}</option>)}
+        </select>
+      ) : tagOptions.length > 0 ? (
         <select name="tag" class="field w-40" aria-label="Filter by tag">
           <option value="">All tags</option>
           {tagOptions.map((tag) => <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>)}

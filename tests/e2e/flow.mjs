@@ -40,16 +40,16 @@ await page(`/kontak/${cust.body}`); await page(`/kontak/${cust.body}/ubah`);
 
 const inv = await w("document.save", { doc_type: "sales_invoice", date: day(-5), due_date: day(9), contact_id: cust.body, lines: [
   { product_id: prod("OMC-90-001"), qty: 2, unit_price: 565000, tax_id: ppn },
-  { account_id: acc("7-70099"), description: "Jasa kirim", qty: 1, unit_price: 50000 }, {} ] });
+  { account_id: acc("71.02.03"), description: "Jasa kirim", qty: 1, unit_price: 50000 }, {} ] });
 ok("invoice save", inv.status === 200, JSON.stringify(inv.body).slice(0, 80));
 let d = (await q("documents.get", { id: inv.body })).body;
 ok("invoice totals", d.subtotal === 1180000 && d.tax_total === 124300 && d.total === 1304300 && d.status === "open", `${d.subtotal}/${d.tax_total}/${d.total}`);
-ok("invoice journal balanced with COGS", d.journal.lines.some((l) => l.code === "5-50000" && l.debit === 190000));
+ok("invoice journal balanced with COGS", d.journal.lines.some((l) => l.code === "51.01.01" && l.debit === 190000));
 await page(`/penjualan/faktur/${inv.body}`); await page(`/penjualan/faktur/${inv.body}/ubah`);
-const pay = await w("payment.save", { direction: "in", date: day(-3), cash_account_id: acc("1-10002"), allocations: [{ document_id: inv.body, amount: 500000 }] });
+const pay = await w("payment.save", { direction: "in", date: day(-3), cash_account_id: acc("11.02.04"), allocations: [{ document_id: inv.body, amount: 500000 }] });
 d = (await q("documents.get", { id: inv.body })).body;
 ok("partial payment", pay.status === 200 && d.status === "partial" && d.balance_due === 804300, `${d.status} ${d.balance_due}`);
-const over = await w("payment.save", { direction: "in", date: day(-3), cash_account_id: acc("1-10002"), allocations: [{ document_id: inv.body, amount: 9e6 }] });
+const over = await w("payment.save", { direction: "in", date: day(-3), cash_account_id: acc("11.02.04"), allocations: [{ document_id: inv.body, amount: 9e6 }] });
 ok("overpayment refused with a readable message", over.status === 422 && /exceeds the balance due/.test(over.body.error), over.body?.error);
 const edit = await w("document.save", { id: inv.body, doc_type: "sales_invoice", date: day(-5), due_date: day(9), contact_id: cust.body, lines: [{ product_id: prod("OMC-90-001"), qty: 3, unit_price: 565000, tax_id: ppn }] });
 d = (await q("documents.get", { id: inv.body })).body;
@@ -58,29 +58,29 @@ await page(`/penjualan/faktur/${inv.body}`);
 
 const bill = await w("document.save", { doc_type: "purchase_invoice", date: day(-6), contact_id: supp.body, lines: [{ product_id: prod("OMC-90-001"), qty: 100, unit_price: 95000 }] });
 ok("purchase save", bill.status === 200); await page(`/pembelian/${bill.body}`); await page(`/pembelian/${bill.body}/ubah`);
-const bp = await w("payment.save", { direction: "out", date: day(-4), cash_account_id: acc("1-10002"), allocations: [{ document_id: bill.body, amount: 9500000 }] });
+const bp = await w("payment.save", { direction: "out", date: day(-4), cash_account_id: acc("11.02.04"), allocations: [{ document_id: bill.body, amount: 9500000 }] });
 ok("bill paid", bp.status === 200 && (await q("documents.get", { id: bill.body })).body.status === "paid");
 
-const exp = await w("document.save", { doc_type: "expense", date: day(-4), cash_account_id: acc("1-10002"), lines: [{ account_id: acc("6-60000"), description: "Iklan Meta", qty: 1, unit_price: 2500000 }] });
-const exl = await w("document.save", { doc_type: "expense", date: day(-4), due_date: day(10), contact_id: supp.body, lines: [{ account_id: acc("6-60200"), description: "Sewa gudang", qty: 1, unit_price: 4000000 }] });
+const exp = await w("document.save", { doc_type: "expense", date: day(-4), cash_account_id: acc("11.02.04"), lines: [{ account_id: acc("61.01.01"), description: "Iklan Meta", qty: 1, unit_price: 2500000 }] });
+const exl = await w("document.save", { doc_type: "expense", date: day(-4), due_date: day(10), contact_id: supp.body, lines: [{ account_id: acc("62.04.02"), description: "Sewa gudang", qty: 1, unit_price: 4000000 }] });
 ok("expense paid + pay-later", exp.status === 200 && exl.status === 200, JSON.stringify([exp.body, exl.body]).slice(0, 90));
 await page(`/biaya/${exp.body}`); await page(`/biaya/${exl.body}`); await page(`/biaya/${exl.body}/ubah`);
-const noContact = await w("document.save", { doc_type: "expense", date: day(-4), lines: [{ account_id: acc("6-60200"), qty: 1, unit_price: 1 }] });
+const noContact = await w("document.save", { doc_type: "expense", date: day(-4), lines: [{ account_id: acc("62.04.02"), qty: 1, unit_price: 1 }] });
 ok("pay-later expense needs a contact", noContact.status === 422, noContact.body?.error);
 
-const rm = await w("document.save", { doc_type: "receive_money", date: day(-20), cash_account_id: acc("1-10002"), lines: [{ account_id: acc("3-30000"), description: "Setoran modal", qty: 1, unit_price: 50000000 }] });
-const sm = await w("document.save", { doc_type: "spend_money", date: day(-4), cash_account_id: acc("1-10002"), lines: [{ account_id: acc("6-60208"), description: "Admin bank", qty: 1, unit_price: 15000 }] });
-const tr = await w("document.save", { doc_type: "transfer", date: day(-4), cash_account_id: acc("1-10002"), to_account_id: acc("1-10003"), amount: 1000000 });
+const rm = await w("document.save", { doc_type: "receive_money", date: day(-20), cash_account_id: acc("11.02.04"), lines: [{ account_id: acc("31.01.02"), description: "Setoran modal", qty: 1, unit_price: 50000000 }] });
+const sm = await w("document.save", { doc_type: "spend_money", date: day(-4), cash_account_id: acc("11.02.04"), lines: [{ account_id: acc("62.07.01"), description: "Admin bank", qty: 1, unit_price: 15000 }] });
+const tr = await w("document.save", { doc_type: "transfer", date: day(-4), cash_account_id: acc("11.02.04"), to_account_id: acc("11.01.02"), amount: 1000000 });
 ok("receive/spend/transfer", rm.status === 200 && sm.status === 200 && tr.status === 200, JSON.stringify(tr.body).slice(0, 60));
 for (const id of [rm.body, sm.body, tr.body]) { await page(`/kas-bank/transaksi/${id}`); await page(`/kas-bank/transaksi/${id}/ubah`); }
-await page(`/kas-bank/${acc("1-10002")}`); await page(`/kas-bank/${acc("1-10003")}/rekonsiliasi`); await page(`/akun/${acc("4-40000")}`);
+await page(`/kas-bank/${acc("11.02.04")}`); await page(`/kas-bank/${acc("11.01.02")}/rekonsiliasi`); await page(`/akun/${acc("41.01.01")}`);
 
-const je = await w("journal.save", { date: day(-2), memo: "Penyesuaian uji", lines: [{ account_id: acc("6-60999"), debit: 100000 }, { account_id: acc("2-20400"), credit: 100000 }] });
+const je = await w("journal.save", { date: day(-2), memo: "Penyesuaian uji", lines: [{ account_id: acc("62.07.11"), debit: 100000 }, { account_id: acc("22.02.01"), credit: 100000 }] });
 ok("journal save", je.status === 200); await page(`/jurnal/${je.body}`); await page(`/jurnal/${je.body}/ubah`);
-const unb = await w("journal.save", { date: day(-2), lines: [{ account_id: acc("6-60999"), debit: 100 }, { account_id: acc("2-20400"), credit: 90 }] });
+const unb = await w("journal.save", { date: day(-2), lines: [{ account_id: acc("62.07.11"), debit: 100 }, { account_id: acc("22.02.01"), credit: 90 }] });
 ok("unbalanced journal refused", unb.status === 422 && /not balanced/.test(unb.body.error), unb.body?.error);
 
-const ob = await w("opening.save", { date: day(-46), lines: [{ account_id: acc("1-10001"), debit: 2000000, credit: 0 }] });
+const ob = await w("opening.save", { date: day(-46), lines: [{ account_id: acc("11.01.04"), debit: 2000000, credit: 0 }] });
 ok("opening balances", ob.status === 200, JSON.stringify(ob.body).slice(0, 60)); await page("/akun/saldo-awal");
 
 const adj = await w("inventory.adjust", { date: day(-1), mode: "opening", lines: [{ product_id: prod("OMO-30-001"), qty: 500 }] });
@@ -99,19 +99,19 @@ const rc = await w("recost.run", { from: day(-45), started_at: new Date().toISOS
 ok("recost", rc.status === 200 && rc.body.remaining === 0, JSON.stringify(rc.body));
 await page(`/produk/${prod("OMC-90-001")}`); await page(`/produk/${prod("Inside-Out-Protocol")}`); await page(`/produk/${prod("Inside-Out-Protocol")}/ubah`);
 
-const asset = await w("asset.save", { name: "Mesin kapsul", acquired_date: day(-40), cost: 24000000, residual_value: 0, useful_life_months: 24, asset_account_id: acc("1-10702"), accum_account_id: acc("1-10752"), expense_account_id: acc("6-60300") });
+const asset = await w("asset.save", { name: "Mesin kapsul", acquired_date: day(-40), cost: 24000000, residual_value: 0, useful_life_months: 24, asset_account_id: acc("15.03.01"), accum_account_id: acc("16.02.01"), expense_account_id: acc("64.01.05") });
 const dep = await w("depreciation.run", { period: day(-40).slice(0, 8) + "01" });
 ok("asset + depreciation", asset.status === 200 && dep.status === 200 && dep.body.amount === 1000000, JSON.stringify(dep.body)); await page("/aset-tetap");
 
 const ch = (await q("channels.list")).body.find((c) => c.channel === "shopee");
-const st = await w("settlement.save", { channel: "shopee", date: day(-1), cash_account_id: acc("1-10002"), net_amount: ch.open_gross - 900000, fees: [{ account_id: acc("6-60001"), description: "Komisi", amount: 900000 }], mark_through: day(0) });
+const st = await w("settlement.save", { channel: "shopee", date: day(-1), cash_account_id: acc("11.02.04"), net_amount: ch.open_gross - 900000, fees: [{ account_id: acc("51.03.03"), description: "Komisi", amount: 900000 }], mark_through: day(0) });
 const ch2 = (await q("channels.list")).body.find((c) => c.channel === "shopee");
 ok("settlement clears the channel receivable", st.status === 200 && ch2.open_gross === 0, `${ch.open_gross} -> ${ch2.open_gross}`);
 await page(`/penjualan/pencairan/${st.body}`); await page("/penjualan?tab=pencairan");
 
-const ws = (await q("recon.workspace", { account_id: acc("1-10003"), statement_date: day(0) })).body;
-const rec = await w("recon.save", { account_id: acc("1-10003"), statement_date: day(0), statement_balance: ws.book_balance, line_ids: ws.lines.map((l) => l.id) });
-ok("reconciliation", rec.status === 200, JSON.stringify(rec.body).slice(0, 60)); await page(`/kas-bank/${acc("1-10003")}/rekonsiliasi`);
+const ws = (await q("recon.workspace", { account_id: acc("11.01.02"), statement_date: day(0) })).body;
+const rec = await w("recon.save", { account_id: acc("11.01.02"), statement_date: day(0), statement_balance: ws.book_balance, line_ids: ws.lines.map((l) => l.id) });
+ok("reconciliation", rec.status === 200, JSON.stringify(rec.body).slice(0, 60)); await page(`/kas-bank/${acc("11.01.02")}/rekonsiliasi`);
 const frozen = await w("document.void", { id: tr.body, reason: "uji" });
 ok("reconciled transfer is frozen", frozen.status === 422 && /has been reconciled/.test(frozen.body.error), frozen.body?.error);
 
@@ -124,7 +124,7 @@ const kas = await page("/laporan/arus-kas");
 ok("cash flow page explains the whole change", !kas.includes("tidak menjelaskan"));
 
 const lock = await w("lock.set", { date: day(-10) });
-const locked = await w("journal.save", { date: day(-12), lines: [{ account_id: acc("6-60999"), debit: 1 }, { account_id: acc("2-20400"), credit: 1 }] });
+const locked = await w("journal.save", { date: day(-12), lines: [{ account_id: acc("62.07.11"), debit: 1 }, { account_id: acc("22.02.01"), credit: 1 }] });
 ok("period lock", lock.status === 200 && locked.status === 422 && /is locked/.test(locked.body.error), locked.body?.error);
 ok("reopen", (await w("lock.set", { date: "" })).status === 200);
 const user = await w("user.create", { email: "staf@example.test", full_name: "Staf Uji", role: "accountant", password: "Sandi-Sementara-123" });
@@ -145,7 +145,7 @@ console.log(fails === 0 ? "\nALL OK" : `\n${fails} FAILED`);
   ok("contact.delete really deletes", del.status === 200 && (await q("contacts.get", { id: c.body })).body === null);
   const used = await w("contact.delete", { id: cust.body });
   ok("contact with transactions cannot be deleted", used.status === 422, used.body?.error);
-  const x = await w("document.save", { doc_type: "spend_money", date: day2(-1), cash_account_id: acc2("1-10002"), lines: [{ account_id: acc2("6-60999"), qty: 1, unit_price: 77000 }] });
+  const x = await w("document.save", { doc_type: "spend_money", date: day2(-1), cash_account_id: acc2("11.02.04"), lines: [{ account_id: acc2("62.07.11"), qty: 1, unit_price: 77000 }] });
   const v = await w("document.void", { id: x.body, reason: "uji batal" });
   const vd = (await q("documents.get", { id: x.body })).body;
   ok("document.void really voids", v.status === 200 && vd.status === "void" && vd.journal.status === "void" && vd.void_reason === "uji batal");
@@ -159,15 +159,15 @@ console.log(fails === 0 ? "\nALL OK" : `\n${fails} FAILED`);
   const m = (await q("members.list")).body.find((x) => x.user_id === user.body);
   ok("user.update really applies", upd.status === 200 && m.role === "viewer" && m.is_active === false);
   const link = (await q("links.list")).body.find((l) => l.key === "bank_fee");
-  await w("link.set", { key: "bank_fee", account_id: acc2("6-60999") });
-  ok("link.set really applies", (await q("links.list")).body.find((l) => l.key === "bank_fee").account_id === acc2("6-60999"));
+  await w("link.set", { key: "bank_fee", account_id: acc2("62.07.11") });
+  ok("link.set really applies", (await q("links.list")).body.find((l) => l.key === "bank_fee").account_id === acc2("62.07.11"));
   await w("link.set", { key: "bank_fee", account_id: link.account_id });
   const sv = await w("settlement.void", { id: st.body, reason: "uji" });
   const ch3 = (await q("channels.list")).body.find((c) => c.channel === "shopee");
   ok("settlement.void restores the receivable", sv.status === 200 && ch3.open_gross === ch.open_gross, `${ch3.open_gross}`);
-  const rl = (await q("recon.list", { account_id: acc2("1-10003") })).body;
+  const rl = (await q("recon.list", { account_id: acc2("11.01.02") })).body;
   const rd = await w("recon.delete", { id: rl[0].id });
-  ok("recon.delete really deletes", rd.status === 200 && (await q("recon.list", { account_id: acc2("1-10003") })).body.length === 0);
+  ok("recon.delete really deletes", rd.status === 200 && (await q("recon.list", { account_id: acc2("11.01.02") })).body.length === 0);
   const tv = await w("document.void", { id: tr.body, reason: "uji" });
   ok("transfer can be voided once the reconciliation is undone", tv.status === 200 && (await q("documents.get", { id: tr.body })).body.status === "void");
   const bal2 = (await q("balances", {})).body;

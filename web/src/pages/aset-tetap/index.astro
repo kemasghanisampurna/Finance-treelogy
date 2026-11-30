@@ -48,7 +48,7 @@ for (let m = thisMonth, i = 0; i < 12 && (!lastRun || m > lastRun); m = addMonth
   if (active.some((a) => a.depreciation_start <= m && a.book_value > a.residual_value)) due.unshift(m);
 }
 const defaults = {
-  expense_account_id: accounts.find((a) => a.code === "6-60300")?.id ?? null,
+  expense_account_id: accounts.find((a) => a.code === "64.01.05")?.id ?? null,
   acquired_date: todayISO(),
   useful_life_months: 48,
 };

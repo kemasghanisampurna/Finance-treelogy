@@ -53,30 +53,30 @@ beforeAll(async () => {
   db = await createDb();
   await rpc(db, "fin_save_settings", json({ books_start_date: day(-60) }));
   viewer = await createMember(db, "pembaca@example.test", "viewer");
-  bank = await accountId(db, "1-10002");
+  bank = await accountId(db, "11.02.04");
 
   // Capital in, a sale on credit, a bill, and two expenses (one paid, one owed).
   await rpc(db, "fin_save_journal", json({
     date: day(-40), memo: "Setoran modal",
-    lines: [{ account_id: bank, debit: 10_000_000 }, { account_id: await accountId(db, "3-30000"), credit: 10_000_000 }],
+    lines: [{ account_id: bank, debit: 10_000_000 }, { account_id: await accountId(db, "31.01.02"), credit: 10_000_000 }],
   }));
   const customer = await rpc<string>(db, "fin_save_contact", json({ name: "Toko Hijau", is_customer: true }));
   const supplier = await rpc<string>(db, "fin_save_contact", json({ name: "Tani Makmur", is_supplier: true }));
   await rpc(db, "fin_save_document", json({
     doc_type: "sales_invoice", date: day(-10), due_date: day(5), contact_id: customer,
-    lines: [{ account_id: await accountId(db, "4-40000"), description: "Daun kelor", qty: 2, unit_price: 500_000 }],
+    lines: [{ account_id: await accountId(db, "41.01.01"), description: "Daun kelor", qty: 2, unit_price: 500_000 }],
   }));
   await rpc(db, "fin_save_document", json({
     doc_type: "purchase_invoice", date: day(-9), due_date: day(20), contact_id: supplier,
-    lines: [{ account_id: await accountId(db, "1-10200"), description: "Bibit", qty: 4, unit_price: 100_000 }],
+    lines: [{ account_id: await accountId(db, "13.06.01"), description: "Bibit", qty: 4, unit_price: 100_000 }],
   }));
   await rpc(db, "fin_save_document", json({
     doc_type: "expense", date: day(-8), cash_account_id: bank,
-    lines: [{ account_id: await accountId(db, "6-60100"), description: "Iklan", qty: 1, unit_price: 300_000 }],
+    lines: [{ account_id: await accountId(db, "62.01.01"), description: "Iklan", qty: 1, unit_price: 300_000 }],
   }));
   await rpc(db, "fin_save_document", json({
     doc_type: "expense", date: day(-7), contact_id: supplier, due_date: day(60),
-    lines: [{ account_id: await accountId(db, "6-60100"), description: "Iklan lanjutan", qty: 1, unit_price: 200_000 }],
+    lines: [{ account_id: await accountId(db, "62.01.01"), description: "Iklan lanjutan", qty: 1, unit_price: 200_000 }],
   }));
 });
 
@@ -107,18 +107,18 @@ describe("reports added for parity with Mekari Jurnal", () => {
     type Gl = { truncated: boolean; accounts: { code: string; debit: number; credit: number; lines: { debit: number }[] }[] };
     const gl = await call<Gl>("reports.general_ledger", period());
     expect(gl.truncated).toBe(false);
-    const cash = gl.accounts.find((a) => a.code === "1-10002");
+    const cash = gl.accounts.find((a) => a.code === "11.02.04");
     expect(cash?.debit).toBe(10_000_000);
     expect(cash?.credit).toBe(300_000);
     expect(cash?.lines).toHaveLength(2);
     const one = await call<Gl>("reports.general_ledger", { ...period(), account_id: bank });
-    expect(one.accounts.map((a) => a.code)).toEqual(["1-10002"]);
+    expect(one.accounts.map((a) => a.code)).toEqual(["11.02.04"]);
   });
 
   it("changes in equity carry the capital and the period's profit", async () => {
     type Eq = { accounts: { code: string; increase: number; closing: number }[]; profit_opening: number; profit_period: number };
     const eq = await call<Eq>("reports.equity_changes", period());
-    expect(eq.accounts.find((a) => a.code === "3-30000")?.closing).toBe(10_000_000);
+    expect(eq.accounts.find((a) => a.code === "31.01.02")?.closing).toBe(10_000_000);
     // 1,000,000 sales − 300,000 − 200,000 expenses.
     expect(eq.profit_period).toBe(500_000);
     expect(eq.profit_opening).toBe(0);
@@ -135,14 +135,14 @@ describe("reports added for parity with Mekari Jurnal", () => {
   it("purchases per product fall back to the account for lines without one", async () => {
     type Row = { code: string; is_product: boolean; qty: number; amount: number; avg_price: number };
     const rows = await call<Row[]>("reports.lines_by_product", { ...period(), types: "purchase_invoice" });
-    expect(rows).toEqual([expect.objectContaining({ code: "1-10200", is_product: false, qty: 4, amount: 400_000, avg_price: 100_000 })]);
+    expect(rows).toEqual([expect.objectContaining({ code: "13.06.01", is_product: false, qty: 4, amount: 400_000, avg_price: 100_000 })]);
   });
 
   it("expense details group by expense account", async () => {
     type Ex = { total: number; by_account: { account_code: string; amount: number; lines: number }[]; rows: unknown[] };
     const ex = await call<Ex>("reports.expense_details", period());
     expect(ex.total).toBe(2);
-    expect(ex.by_account).toEqual([expect.objectContaining({ account_code: "6-60100", amount: 500_000, lines: 2 })]);
+    expect(ex.by_account).toEqual([expect.objectContaining({ account_code: "62.01.01", amount: 500_000, lines: 2 })]);
     expect(ex.rows).toHaveLength(2);
   });
 
@@ -154,7 +154,7 @@ describe("reports added for parity with Mekari Jurnal", () => {
   it("an expense list row names its category", async () => {
     type List = { rows: { doc_no: string; category: string }[] };
     const list = await call<List>("documents.list", { types: "expense" });
-    expect(list.rows.map((r) => r.category)).toEqual(["Gaji & Tunjangan", "Gaji & Tunjangan"]);
+    expect(list.rows.map((r) => r.category)).toEqual(["Payroll Expenses:Admin/Office - Payroll Expenses", "Payroll Expenses:Admin/Office - Payroll Expenses"]);
   });
 });
 
@@ -188,9 +188,9 @@ describe("tags", () => {
   });
 
   it("an accountant creates tags; a duplicate name or a viewer is refused", async () => {
-    farm1 = await write<string>("tag.save", { name: "Farm 1" }, accountant);
-    farm2 = await write<string>("tag.save", { name: "Farm 2" }, accountant);
-    await expect(write("tag.save", { name: "farm 1" }, accountant)).rejects.toThrow(/already exists/);
+    farm1 = await write<string>("tag.save", { name: "Test A" }, accountant);
+    farm2 = await write<string>("tag.save", { name: "Test B" }, accountant);
+    await expect(write("tag.save", { name: "test a" }, accountant)).rejects.toThrow(/already exists/);
     await expect(write("tag.save", { name: "Website" }, viewer)).rejects.toThrow(/Access denied/);
   });
 
@@ -202,9 +202,9 @@ describe("tags", () => {
     await write("document.tags", { id: older.id, tag_ids: [farm1] }, accountant);
     const tagged = await call<List>("documents.list", { types: "expense", tag_id: farm2 });
     expect(tagged.rows.map((r) => r.id)).toEqual([newest.id]);
-    expect(tagged.rows[0].tags).toEqual(["Farm 1", "Farm 2"]);
+    expect(tagged.rows[0].tags).toEqual(["Test A", "Test B"]);
     const doc = await call<{ tag_list: { name: string }[] }>("documents.get", { id: newest.id });
-    expect(doc.tag_list.map((t) => t.name)).toEqual(["Farm 1", "Farm 2"]);
+    expect(doc.tag_list.map((t) => t.name)).toEqual(["Test A", "Test B"]);
     // Replacing the set removes what is no longer in it.
     await write("document.tags", { id: newest.id, tag_ids: [farm2] }, accountant);
     expect((await call<List>("documents.list", { types: "expense", tag_id: farm1 })).rows.map((r) => r.id)).toEqual([older.id]);
@@ -213,23 +213,24 @@ describe("tags", () => {
 
   it("profit & loss per tag counts each tagged document's income and expense", async () => {
     type Row = { name: string; documents: number; income: number; expense: number; net: number };
-    const rows = await call<Row[]>("reports.pl_by_tag", { from: day(-60), to: day(0) });
+    // Jurnal's own tags are seeded too; only the two made here carry these documents.
+    const rows = (await call<Row[]>("reports.pl_by_tag", { from: day(-60), to: day(0) })).filter((r) => r.name.startsWith("Test"));
     // Expenses dated day(-8) = 300,000 (Farm 1) and day(-7) = 200,000 (Farm 2).
     expect(rows).toEqual([
-      expect.objectContaining({ name: "Farm 1", documents: 1, income: 0, expense: 300_000, net: -300_000 }),
-      expect.objectContaining({ name: "Farm 2", documents: 1, income: 0, expense: 200_000, net: -200_000 }),
+      expect.objectContaining({ name: "Test A", documents: 1, income: 0, expense: 300_000, net: -300_000 }),
+      expect.objectContaining({ name: "Test B", documents: 1, income: 0, expense: 200_000, net: -200_000 }),
     ]);
   });
 
   it("a tag in use cannot be deleted, only archived", async () => {
     await expect(write("tag.delete", { id: farm1 }, accountant)).rejects.toThrow(/Archive it instead/);
-    await write("tag.save", { id: farm1, name: "Farm 1", is_active: false }, accountant);
-    const tags = await call<{ name: string; is_active: boolean; documents: number }[]>("tags.list", {});
+    await write("tag.save", { id: farm1, name: "Test A", is_active: false }, accountant);
+    const tags = (await call<{ name: string; is_active: boolean; documents: number }[]>("tags.list", {})).filter((t) => t.name.startsWith("Test"));
     expect(tags).toEqual([
-      expect.objectContaining({ name: "Farm 2", is_active: true, documents: 1 }),
-      expect.objectContaining({ name: "Farm 1", is_active: false, documents: 1 }),
+      expect.objectContaining({ name: "Test B", is_active: true, documents: 1 }),
+      expect.objectContaining({ name: "Test A", is_active: false, documents: 1 }),
     ]);
-    const unused = await write<string>("tag.save", { name: "Sementara" }, accountant);
+    const unused = await write<string>("tag.save", { name: "Temporary" }, accountant);
     await write("tag.delete", { id: unused }, accountant);
   });
 });
@@ -298,7 +299,7 @@ describe("products, cash accounts and pending assets, as in Jurnal", () => {
     type Acc = { code: string; balance: number; statement_balance: number | null; category: string };
     const accounts = await call<Acc[]>("cash.accounts", {});
     expect(accounts.every((a) => a.category === "cash_bank" || a.category === "credit_card")).toBe(true);
-    expect(accounts.find((a) => a.code === "1-10002")).toMatchObject({ balance: 9_700_000, statement_balance: null });
+    expect(accounts.find((a) => a.code === "11.02.04")).toMatchObject({ balance: 9_700_000, statement_balance: null });
   });
 
   it("a purchase booked to a fixed-asset account waits until an asset is registered for it", async () => {
@@ -320,3 +321,56 @@ describe("products, cash accounts and pending assets, as in Jurnal", () => {
     expect(await call<Pending[]>("assets.pending", {})).toEqual([]);
   });
 });
+
+describe("the books are set up as in Mekari Jurnal", () => {
+  it("has Jurnal's chart of accounts and archives the old one", async () => {
+    const counts = await one<{ active: string; archived_old: string }>(db, `
+      select count(*) filter (where is_active and code like '__.__.__' or code = '8-80003') as active,
+             count(*) filter (where not is_active and code ~ '^[1-7]-[0-9]{5}$') as archived_old
+        from public.fin_accounts`);
+    expect(Number(counts.active)).toBe(415);
+    expect(Number(counts.archived_old)).toBeGreaterThan(60);
+  });
+
+  it("maps every automatic posting to the account Jurnal's account mapping names", async () => {
+    type Link = { key: string; account_code: string };
+    const links = await call<Link[]>("links.list", {});
+    const code = (key: string) => links.find((l) => l.key === key)?.account_code;
+    expect({
+      sales: code("sales"), sales_shipping: code("sales_shipping"), vat_out: code("vat_out"), vat_in: code("vat_in"),
+      cogs: code("cogs"), ar: code("ar"), ap: code("ap"), inventory: code("inventory"),
+      inventory_adjustment: code("inventory_adjustment"), opening_equity: code("opening_equity"),
+    }).toEqual({
+      sales: "41.01.01", sales_shipping: "71.02.04", vat_out: "22.01.01", vat_in: "14.02.01",
+      cogs: "51.01.01", ar: "12.01.00", ap: "21.01.00", inventory: "13.06.01",
+      inventory_adjustment: "81.02.04", opening_equity: "31.02.05",
+    });
+  });
+
+  it("posts each channel where the omnichannel integration posts it in Jurnal, under Jurnal's tag", async () => {
+    const rows = await rows_(`
+      select c.channel, r.code as receivable, f.code as fee, t.name as tag
+        from public.fin_channels c
+        join public.fin_accounts r on r.id = c.receivable_account_id
+        join public.fin_accounts f on f.id = c.fee_account_id
+        left join public.fin_tags t on t.id = c.tag_id
+       where c.channel in ('shopee', 'tiktok_shop', 'shopify', 'manual:CS')
+       order by c.channel`);
+    expect(rows).toEqual([
+      { channel: "manual:CS", receivable: "15.00.01", fee: "62.07.01", tag: "Consignment" },
+      { channel: "shopee", receivable: "11.00.11", fee: "51.03.03", tag: "Shopee" },
+      { channel: "shopify", receivable: "11.00.13", fee: "51.03.02", tag: "Website" },
+      { channel: "tiktok_shop", receivable: "11.00.12", fee: "51.03.04", tag: "Tokopedia" },
+    ]);
+  });
+
+  it("counts money in a pooling account as cash, not as a receivable", async () => {
+    type Item = { source: string; label: string };
+    const open = await call<Item[]>("reports.aging_detail", { kind: "receivable", as_of: day(0) });
+    expect(open.some((i) => i.source === "channel" && i.label === "Shopee")).toBe(false);
+  });
+});
+
+async function rows_(sql: string) {
+  return (await db.query(sql)).rows;
+}

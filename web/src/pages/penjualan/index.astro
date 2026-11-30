@@ -124,9 +124,7 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
               </select>
               <select name="tag" class="field w-44" aria-label="Tag">
                 <option value="">All tags</option>
-                {channels.map((channel) => (
-                  <option value={`kanal:${channel.channel}`} selected={tagParam === `kanal:${channel.channel}`}>{channel.name}</option>
-                ))}
+                {/* Channels carry their Jurnal tag (Shopee, Tokopedia, Website…), so tags cover them. */}
                 {(data.tags ?? []).filter((tag) => tag.is_active || tag.id === tagParam).map((tag) => (
                   <option value={tag.id} selected={tagParam === tag.id}>{tag.name}</option>
                 ))}

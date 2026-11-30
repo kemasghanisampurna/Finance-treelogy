@@ -1,0 +1,416 @@
+code	name	jurnal_category	description
+11.00.11	Pooling Account for Shopee	Cash & Bank
+11.00.12	Pooling Account for Tokopedia	Cash & Bank
+11.00.13	Pooling Account for Website	Cash & Bank
+11.01.01	Petty Cash - Sacha	Cash & Bank
+11.01.02	Petty Cash - Farm	Cash & Bank
+11.01.03	Petty Cash - Factory	Cash & Bank
+11.01.04	Petty Cash - Office Cash	Cash & Bank
+11.01.05	Petty Cash - Office Rekening	Cash & Bank
+11.01.06	Petty Cash - La Brisa	Cash & Bank
+11.01.07	Petty Cash Office - Blu	Cash & Bank
+11.02.01	BNI - IDR	Cash & Bank
+11.02.02	BNI - EUR	Cash & Bank
+11.02.03	BNI - USD	Cash & Bank
+11.02.04	BCA	Cash & Bank
+11.02.05	Hana Bank - IDR	Cash & Bank
+11.02.06	Hana Bank - CNY	Cash & Bank
+11.02.07	Paid Advance Purchase	Cash & Bank
+11.04.01	Intercompany Transfer to Airwallex	Cash & Bank
+11.04.02	Intercompany Transfer to PT Local	Cash & Bank
+11.04.03	Intercompany Transfer to BNI/BCA	Cash & Bank
+12.01.00	Account Receivable - General	Accounts Receivable (A/R)
+12.01.01	Account Receivable (A/R) - QBO	Accounts Receivable (A/R)
+12.01.07	Accounts Receivable (A/R) - Clearing account	Accounts Receivable (A/R)
+12.01.08	Unbilled Accounts Receivable	Accounts Receivable (A/R)
+12.02.01	Cash Advance	Accounts Receivable (A/R)
+12.02.02	Loans of PT. Treelogy Regeneratif Moringa	Accounts Receivable (A/R)
+13.01.01	Organic Moringa Capsule 90	Inventory
+13.01.02	Organic Moringa Capsule 90 Grade B	Inventory
+13.01.03	Organic Moringa Capsule 180	Inventory
+13.01.04	Organic Moringa Capsule 180 Grade B	Inventory
+13.01.05	Organic Moringa Powder 45 gr	Inventory
+13.01.06	Organic Moringa Powder 90 gr	Inventory
+13.01.07	Organic Moringa Powder 180 gr	Inventory
+13.01.08	Organic Moringa Oil 30 mL	Inventory
+13.01.09	Organic Moringa Oil 60 mL	Inventory
+13.02.01	Capsule Shell	Inventory
+13.03.01	Round Tin Box 60x60mm Capsule 90	Inventory
+13.03.02	Bottom Tin Can OMC 90	Inventory
+13.03.03	Round Tin Box 73x75mm Capsule 180	Inventory
+13.03.04	Bottom 73x75mm	Inventory
+13.03.05	Tin Can Powder 45G	Inventory
+13.03.06	Tin Can Powder 90G	Inventory
+13.03.07	Tin Can Powder 180G	Inventory
+13.03.08	Botol Kaca Amber 3 mL	Inventory
+13.03.10	Glass Bottle 30mL	Inventory
+13.03.11	Dropper 30mL	Inventory
+13.03.12	Glass Bottle 60mL	Inventory
+13.03.13	Dropper 60mL	Inventory
+13.03.14	Silicon Lid	Inventory
+13.04.01	Label Capsule 90	Inventory
+13.04.02	Label Capsule 180	Inventory
+13.04.03	Label Powder 45G	Inventory
+13.04.04	Label Powder 90G	Inventory
+13.04.05	Label Powder 180G	Inventory
+13.04.06	Label Oil 30mL	Inventory
+13.04.07	Label Oil 60mL	Inventory
+13.04.08	Label DTF Logo Treelogy (untuk botol 3mL)	Inventory
+13.04.09	Bottle Card Organic Moringa Oil 3 mL	Inventory
+13.05.01	Mailer Box	Inventory
+13.05.02	Mailer Box Plain	Inventory
+13.05.03	Honeycomb	Inventory
+13.05.04	Jute Rope (Tali Goni)	Inventory
+13.05.05	Pouch Treelogy	Inventory
+13.05.06	Pouch Polos	Inventory
+13.05.07	Paper Bag Small	Inventory
+13.05.08	Paper Bag Medium	Inventory
+13.05.09	Paperbag Large	Inventory
+13.05.10	Magazine Small	Inventory
+13.05.11	Magazine Large	Inventory
+13.05.12	Moringa Ritual Set (Box only)	Inventory
+13.05.13	Bamboo Scoop	Inventory
+13.05.14	Bamboo Whisk	Inventory
+13.05.15	Glass Bowl	Inventory
+13.06.01	Inventory - Moringa Seeds	Inventory
+13.06.02	Inventory - Dried Leaves	Inventory
+14.01.01	Prepaid expenses	Other Current Assets
+14.01.02	Prepaid Operating expenses	Other Current Assets
+14.01.03	Prepaid Rent (Leasehold Improvements)	Other Current Assets
+14.01.04	Prepaid Rent - Umalas Office	Other Current Assets
+14.01.05	Prepaid Insurance - FACTORY	Other Current Assets
+14.01.06	Prepaid Insurance - FARM	Other Current Assets
+14.01.07	Prepaid Delivery to Customer	Other Current Assets	Deposit to Lion Parcel vendor - Eko Yeyen Prasetyo
+14.01.08	Prepaid Shopee Ads	Other Current Assets
+14.01.09	Prepaid Tokped Ads	Other Current Assets
+14.02.01	VAT In	Other Current Assets
+14.02.02	Prepaid Income Tax - PPh 22	Other Current Assets
+14.02.03	Prepaid Income Tax - PPh 23	Other Current Assets
+14.02.04	Prepaid Income Tax - PPh 25	Other Current Assets
+14.03.01	Advances	Other Current Assets
+14.03.02	Undeposited Funds	Other Current Assets
+14.03.03	Overbook to PT Local	Other Current Assets
+14.03.04	Other current assets	Other Current Assets
+15.00.01	Accounts Receivable - Consignment	Accounts Receivable (A/R)
+15.00.02	Accounts Receivable (A/R) - General Consumer	Accounts Receivable (A/R)
+15.00.03	Accounts Receivable (A/R) - Shopee	Accounts Receivable (A/R)
+15.00.04	Accounts Receivable (A/R) - Tokopedia	Accounts Receivable (A/R)
+15.00.05	Accounts Receivable (A/R) - Website	Accounts Receivable (A/R)
+15.01.01	Fixed Assets - Land	Fixed Assets
+15.01.02	Farm Land	Other Assets
+15.01.03	Factory Land	Other Assets
+15.02.01	Fixed Assets - Building	Fixed Assets
+15.02.02	Fixed Assets - Building Improvements	Fixed Assets
+15.02.03	Big Factory	Other Assets
+15.02.04	Mini Factory	Other Assets
+15.02.05	Bumbak Office	Other Assets
+15.02.06	Farm Building	Other Assets
+15.02.07	Bamboo House 1	Other Assets
+15.02.08	Bamboo House Renovation	Other Assets
+15.02.09	Bamboo House Renovation 2	Other Assets
+15.02.10	Work Shed	Other Assets
+15.02.11	FARM Compost House	Other Assets
+15.02.12	Farm Compost House 2	Other Assets
+15.02.13	Farm - Goat House	Other Assets
+15.02.14	Farm Road	Other Assets
+15.03.01	Fixed Assets - Machinery & Equipment	Fixed Assets
+15.03.02	Factory Machinery and Equipment	Other Assets
+15.03.03	FACTORY KWH Electricity	Other Assets
+15.03.04	Electricity for Full Farm	Other Assets
+15.03.05	FARM Machinery	Other Assets
+15.03.06	FARM Equipment	Other Assets
+15.03.07	FARM - Drill	Other Assets
+15.03.08	FARM Water System	Other Assets
+15.03.09	Water System on Farm phase 2	Other Assets
+15.04.01	Fixed Assets - Office Equipment	Fixed Assets
+15.04.02	Office Equipment	Other Assets
+15.04.03	Office Furnitures and Fixtures	Other Assets
+15.04.04	FACTORY - Furniture and Fixtures	Other Assets
+15.05.01	Fixed Assets - Vehicles	Fixed Assets
+15.05.02	Vehicles - Car and Bike	Other Assets
+15.05.03	Jimmy Truck	Other Assets
+15.05.04	L300 Mitsubishi Truck	Other Assets
+15.05.05	Toyota Hillux	Other Assets
+15.05.06	Yamaha Bike	Other Assets
+15.06.01	Fixed Assets - Leased Asset	Fixed Assets
+15.06.02	Asset (not placed in service yet) - PT MOI Project	Other Assets
+16.01.01	Accumulated depreciation on property, plant and equipment	Depreciation & Amortization
+16.01.02	Accumulated Depreciation - Building	Depreciation & Amortization
+16.01.03	Accumulated Depreciation - Building Improvements	Depreciation & Amortization
+16.01.04	Accumulated depreciation on Big Factory Building	Depreciation & Amortization
+16.01.05	Accumulated depreciation on Mini Factory Building	Depreciation & Amortization
+16.01.06	Accumulated depreciation on Bumbak Office Building	Depreciation & Amortization
+16.01.07	Accumulated depreciation on Farm Building & Road	Depreciation & Amortization
+16.01.08	Accumulated Depreciation on FARM - Non Permanent Building	Depreciation & Amortization
+16.01.09	Accumulated depreciation on Bamboo House	Depreciation & Amortization
+16.01.10	Accumulated depreciation on Farm Compost House	Depreciation & Amortization
+16.01.11	Accumulated depreciation on Work Shed	Depreciation & Amortization
+16.02.01	Accumulated Depreciation - Machinery & Equipment	Depreciation & Amortization
+16.02.02	Accumulated depreciation on Big Factory Equipment	Depreciation & Amortization
+16.02.03	Accumulated depreciation on Factory Machinery and Equipment	Depreciation & Amortization
+16.02.04	Accumulated depreciation on Electricity Full Farm	Depreciation & Amortization
+16.02.05	Accumulated depreciation on Farm Compost Equipment	Depreciation & Amortization
+16.02.06	Accumulated depreciation on Farm Machinery & Equipment	Depreciation & Amortization
+16.02.07	Accumulated depreciation on FARM Machinery and Equipment	Depreciation & Amortization
+16.02.08	Binocular Telescope	Depreciation & Amortization
+16.03.01	Accumulated Depreciation - Office Equipment	Depreciation & Amortization
+16.03.02	Accumulated depreciation on Office Furniture, Fixture and Equipment	Depreciation & Amortization
+16.03.03	Accumulated depreciation on Factory Furniture and Fixture	Depreciation & Amortization
+16.04.01	Accumulated Depreciation - Vehicles	Depreciation & Amortization
+16.04.02	Accumulated depreciation on Vehicles	Depreciation & Amortization
+16.05.01	Accumulated Depreciation - Leased Asset	Depreciation & Amortization
+16.05.02	Accumulated Amortization	Depreciation & Amortization
+17.01.01	Biological Asset - Moringa Plants	Other Assets
+17.01.02	Biological Asset - Moringa Plants - Leaf	Other Assets
+17.01.03	Biological Asset - Moringa Plants - Seed and Flower	Other Assets
+17.01.04	Biological Asset - Moringa Plants - Seedling in Bag	Other Assets
+17.01.05	Farm - Livestock	Other Assets
+17.01.06	FARM - Compost	Other Assets
+17.02.01	Intangible Assets	Fixed Assets
+17.02.02	Intangibles	Other Assets
+17.02.03	Investments	Other Assets
+17.03.01	FACTORY - Supplies and materials	Other Assets
+17.03.02	FACTORY - Water	Other Assets
+17.03.03	Uncategorised Asset	Other Assets
+21.01.00	Trade Payable	Accounts Payable (A/P)
+21.01.01	Accounts Payable - Local Suppliers	Accounts Payable (A/P)
+21.01.02	Accounts Payable - Global Suppliers	Accounts Payable (A/P)
+21.01.03	Unbilled Accounts Payable	Accounts Payable (A/P)
+22.01.01	VAT Out	Other Current Liabilities
+22.01.02	Tax Payable - PPh 21	Other Current Liabilities
+22.01.03	Tax Payable - PPh 22	Other Current Liabilities
+22.01.04	Tax Payable - PPh 23	Other Current Liabilities
+22.01.05	Tax Payable - PPh 25	Other Current Liabilities
+22.01.06	Tax Payable - PPh 26	Other Current Liabilities
+22.01.07	Tax Payable - PPh 29	Other Current Liabilities
+22.01.08	Tax Payable - WHT 4(2)	Other Current Liabilities
+22.01.09	Tax payable	Other Current Liabilities
+22.01.10	Prepaid Tax - PPN KMS	Other Current Liabilities
+22.01.11	Prepaid Taxes	Other Current Liabilities
+22.02.01	Accrued Utilities	Other Current Liabilities
+22.02.02	Unearned Revenue	Other Current Liabilities
+22.02.03	Accrued expenses	Expenses
+22.03.01	Other Current Liabilities	Other Current Liabilities
+22.03.02	Withdrawal from TiktokShop/Tokopedia	Other Current Liabilities
+22.03.03	Prepaid Long-term Rent Agreements	Other Current Liabilities
+23.01.01	Loan from Alexa (Personal)	Long Term Liabilities
+23.01.02	Loan from Alexa (via Barakka Pte. Ltd.)	Long Term Liabilities
+23.01.03	Loan from Barakka Pte. Ltd.	Long Term Liabilities
+23.01.04	Loan from Barakka Pte. Ltd. (via PT. Aguila)	Long Term Liabilities
+23.01.05	Loan from PT. Aguila	Long Term Liabilities
+23.01.06	Payable to Shareholders	Long Term Liabilities
+23.02.01	Jimmy Truck Payable	Long Term Liabilities
+23.02.02	Land Payable	Long Term Liabilities
+31.01.00	Shareholders' equity:	Equity
+31.01.01	Share capital	Equity
+31.01.02	Paid In Capital	Equity
+31.01.03	Additional Paid In Capital	Equity
+31.01.04	Alexa Contributions	Equity
+31.01.05	Sacha Contributions	Equity
+31.02.01	Retained Earnings	Equity
+31.02.02	Net Income	Equity
+31.02.03	Dividends	Equity
+31.02.04	Other Comprehensive Income	Equity
+31.02.05	Opening Balance Equity	Equity
+41.01.01	Revenues	Income
+41.01.02	Unbilled Revenues	Income
+41.02.01	Sales Discount	Income
+41.02.02	Sales Return	Income
+51.01.01	COGS	Cost of Sales
+51.01.02	Cost of Production	Cost of Sales
+51.01.03	Purchases	Cost of Sales
+51.01.04	Purchase Discounts	Cost of Sales
+51.01.05	Purchase Return	Cost of Sales
+51.01.06	Import Charges	Cost of Sales
+51.01.07	Consumption	Cost of Sales
+51.02.01	Makloon Fee	Cost of Sales
+51.02.02	Macloon Fee of PT. Treelogy Regeneratif Moringa	Cost of Sales	Other costs of sales - COS
+51.03.01	Delivery to Customer	Cost of Sales
+51.03.02	Xendit Fee	Cost of Sales
+51.03.03	Shopee Fee	Cost of Sales
+51.03.04	Tokopedia Fee	Cost of Sales
+61.00.00	Selling Expenses	Expenses
+61.01.01	Branding & Marketing	Expenses
+61.01.02	Other Types of Expenses-Advertising Expenses	Expenses
+61.01.03	Other Marketing	Expenses
+61.01.04	Channel discount	Expenses
+61.02.01	Commission & Fees	Expenses
+61.02.02	Commissions and fees	Expenses
+61.02.03	EDC Charges	Expenses
+61.03.01	Travelling - Sales	Expenses
+61.03.02	Fuel, Toll and Parking - Sales	Expenses
+61.03.03	Travel expenses - selling expenses	Expenses
+61.03.04	Communication - Sales	Expenses
+61.03.05	Shipping and delivery expense	Expenses
+61.04.01	Other selling expenses	Expenses
+62.00.00	General & Administrative Expenses	Expenses
+62.01.00	Payroll Expenses	Expenses
+62.01.01	Payroll Expenses:Admin/Office - Payroll Expenses	Expenses
+62.01.02	Payroll Expenses:Admin/Office - Daily Worker Expenses	Expenses
+62.01.03	Payroll Expenses:Admin/Office - THR Expenses	Expenses
+62.01.04	Payroll Expenses:FACTORY - Payroll Expenses	Expenses
+62.01.05	Payroll Expenses:FACTORY - Payroll Expenses:Factory - Daily Worker	Expenses
+62.01.06	Payroll Expenses:FARM - THR Expenses	Expenses
+62.01.07	Payroll Expenses:THR	Expenses
+62.01.10	Payroll Expenses:Tax Allowance - PPH 21 Employee/Non-Employee	Expenses
+62.01.11	BPJS Kesehatan	Expenses
+62.01.12	BPJS TK	Expenses
+62.01.13	Management compensation	Expenses
+62.01.15	Meals and Transport	Expenses
+62.01.16	Overtime	Expenses
+62.01.17	Incentive	Expenses
+62.01.18	Severance	Expenses
+62.01.19	Other Benefit and Allowances	Expenses
+62.01.20	Employee Benefit Expense	Expenses
+62.01.21	Training & Developments	Expenses
+62.01.22	Training and Course	Expenses
+62.01.23	Staff amenities	Expenses
+62.01.24	Factory Staff Amenities	Expenses
+62.01.25	FARM - Staff Amenities	Expenses
+62.01.26	Staff Meals and entertainment	Expenses
+62.02.01	Office expenses:Software Subscriptions	Expenses
+62.02.02	Office Expense	Expenses
+62.02.03	OFFICE - Supplies and materials	Expenses
+62.02.04	Supplies and Materials	Expenses
+62.02.05	Stationery & Printing	Expenses
+62.02.06	Office Stationery and Printing	Expenses
+62.02.07	Factory Stationery & Printing	Expenses
+62.02.08	Farm Stationery & Printing	Expenses
+62.02.09	Stamp & Duty	Expenses
+62.02.10	Securities and Cleaning	Expenses
+62.02.11	Service Charge	Expenses
+62.02.12	Meals	Expenses
+62.02.13	Entertainment	Expenses
+62.02.14	Dues & Subscription	Expenses
+62.02.15	Dues and subscriptions	Expenses
+62.03.01	Utilities Expense	Expenses
+62.03.02	Office Electricity	Expenses
+62.03.03	Electricity - Factory	Expenses
+62.03.04	Electricity - Farm 1	Expenses
+62.03.05	Electricity - Farm 2	Expenses
+62.03.06	Water	Expenses
+62.03.07	Water of Office	Expenses
+62.03.08	PDAM/Water bills	Expenses
+62.03.09	Communication - General	Expenses
+62.03.10	Phone	Expenses
+62.03.11	Office Internet	Expenses
+62.03.12	Factory Internet	Expenses
+62.03.13	Farm Internet	Expenses
+62.04.01	Rent Expenses	Expenses
+62.04.02	Rental Expense - Building	Expenses
+62.04.03	Rental Expense - Vehicle	Expenses
+62.04.04	Rental Expense - Operating Lease	Expenses
+62.04.05	Rental Expense - Others	Expenses
+62.04.06	Equipment rental	Expenses
+62.04.07	Repairs and Maintenance	Expenses
+62.04.08	Petrol	Expenses
+62.04.09	Fuel, Toll and Parking - General	Expenses
+62.04.10	Travelling - General	Expenses
+62.04.11	Transportation & Travel expenses - general and admin expenses	Expenses
+62.05.01	Legal & Professional Fees	Expenses
+62.05.03	Licences	Expenses
+62.05.04	Visa & Permits	Expenses
+62.05.05	Taxes and Licenses	Expenses
+62.05.06	Tax PPN	Expenses
+62.05.07	Penalties	Expenses
+62.06.01	Insurance	Expenses
+62.06.02	Insurance - Disability	Expenses
+62.06.03	Insurance - General	Expenses
+62.06.04	Insurance - Liability	Expenses
+62.07.01	Bank charges	Expenses
+62.07.02	Donations	Expenses
+62.07.03	Donation	Expenses
+62.07.04	R&D Expenses	Expenses
+62.07.05	Bad Debt Expense	Expenses
+62.07.06	Bad debts	Expenses
+62.07.07	Waste Goods Expense	Expenses
+62.07.08	Other general and administrative expenses	Expenses
+62.07.09	Lorot fees	Expenses
+62.07.10	Unapplied Cash Bill Payment Expense	Expenses
+62.07.11	Uncategorised Expense	Expenses
+63.00.10	Office expenses	Expenses
+63.01.01	FARM - Payroll Expenses	Expenses
+63.01.02	Farm - Daily Worker	Expenses
+63.01.03	FARM Staff - short contract	Expenses
+63.01.04	FARM - Supplies and materials	Expenses
+63.01.05	FARM - Pest Control	Expenses
+63.01.06	FARM - R&D Expenses	Expenses
+63.01.07	FARM Electricity	Expenses
+63.01.08	FARM - Water	Expenses
+63.02.01	Factory supplies	Expenses
+64.01.01	Depreciation - Building	Expenses
+64.01.02	Depreciation - Building Improvements	Expenses
+64.01.03	Depreciation - Vehicle	Expenses
+64.01.04	Depreciation - Machinery & Equipment	Expenses
+64.01.05	Depreciation - Office Equipment	Expenses
+64.01.06	Depreciation - Leased Asset	Expenses
+64.02.01	Depreciation: Big factory	Expenses
+64.02.02	Depreciation: Mini Factory	Expenses
+64.02.03	Depreciation:Mini Factory Building	Expenses
+64.02.04	Depreciation: Office Bumbak	Expenses
+64.02.05	Depreciation:Bamboo House 1	Expenses
+64.02.06	Depreciation:Bamboo House Renovation	Expenses
+64.02.07	Depreciation: Bamboo House Renovation 2	Expenses
+64.02.08	Depreciation: FARM - Non Permanent Building	Expenses
+64.02.09	Depreciation:Farm Compost House	Expenses
+64.02.10	Depreciation:Farm Compost House 2	Expenses
+64.02.11	Depreciation: Farm Goat House	Expenses
+64.02.12	Depreciation: Farm Road	Expenses
+64.02.13	Depreciation:Farm Work Shed	Expenses
+64.02.14	Depreciation:Work Shed	Expenses
+64.03.01	Depreciation: Factory Machinery and Equipment	Expenses
+64.03.02	Depreciation:Factory KWH Elecricity	Expenses
+64.03.03	Depreciation:Electricity Full Farm	Expenses
+64.03.04	Depreciation: Farm Compost Machinery	Expenses
+64.03.05	Depreciation:Farm Compost Machinery	Expenses
+64.03.06	Depreciation: Farm Equipment	Expenses
+64.03.07	Depreciation: FARM Machinery	Expenses
+64.03.08	Depreciation:Farm Machinery & Equipment	Expenses
+64.03.09	Depreciation:Water System on Farm	Expenses
+64.03.10	Depreciation:Binocular Telescope	Expenses
+64.03.11	Depreciation:Temprature Meter	Expenses
+64.03.12	Depreciation:Weather Temprature	Expenses
+64.04.01	Depreciation:AC in Office Bumbak	Expenses
+64.04.02	Depreciation:Office Bumbak Equipment	Expenses
+64.04.03	Depreciation:Meja Jati Bumbak	Expenses
+64.04.04	Depreciation: Factory Furniture and Fixture	Expenses
+64.04.05	Depreciation: Office Furniture, Fixture and Equipment	Expenses
+64.05.01	Depreciation: Vehicles - Car and Bike	Expenses
+64.05.02	Depreciation:Jimmy	Expenses
+64.05.03	Depreciation:L300	Expenses
+64.05.04	Depreciation:Toyota Hillux	Expenses
+64.05.05	Depreciation:Yamaha Bike	Expenses
+71.01.01	Interest Income - Bank	Other Income
+71.01.02	Interest Income - Time deposit	Other Income
+71.01.03	Interest income	Other Income
+71.02.01	Commission Income from Consignor	Other Income
+71.02.02	Gain on Sold Asset	Other Income
+71.02.03	Other Income	Other Income
+71.02.04	Other Income (Shipping)	Other Income	Shipping cost paid by customers
+71.02.05	Other operating income (expenses)	Other Income
+71.02.06	Rounding	Other Income
+8-80003	Bank Revaluation	Other Expense
+81.01.01	Interest Expense	Other Expense
+81.01.02	Gain/Loss on Forex	Other Expense
+81.01.03	Foreign Exchange (Profit)/ Loss - Unrealised	Other Expense
+81.01.04	Foreign Exchange (Profit)/Loss - Realised	Other Expense
+81.02.01	(Gain)/Loss on Disposal of Fixed Assets	Other Expense
+81.02.02	Loss on disposal of assets	Other Expense
+81.02.03	Gain/Loss on Asset	Other Expense
+81.02.04	Inventory Adjustments	Other Expense
+81.02.05	Provision	Other Expense
+81.03.00	Other Expense	Other Expense
+81.03.01	Other Expense:Ceremony/Offerings	Other Expense
+81.03.02	Reconciliation Discrepancies	Other Expense
+81.03.03	Loss on discontinued operations, net of tax	Other Expense
+81.03.04	Other Tax Expense - Penalty, tax interest, Vehicle tax, etc	Other Expense
+81.03.05	Owner Payable to Company	Other Expense
+81.03.06	Miscellaneous Expense	Other Expense
+91.01.00	Income tax expense	Other Expense
+91.01.01	Income Taxes - Current	Other Expense
+91.01.02	Income Taxes - Deferred	Other Expense
+91.01.03	Income tax expense:Tax Expense - PPh 21	Other Expense
+91.01.04	Income tax expense:Tax Expense - PPh 23	Other Expense
+91.01.05	Income tax expense:Tax Expense - PPH 26	Other Expense
+91.01.06	Income tax expense:Tax Expense - PPh 4(2)	Other Expense
+91.01.07	Income tax expense:Tax Expense - PPH 22	Other Expense

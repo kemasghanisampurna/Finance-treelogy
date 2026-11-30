@@ -37,14 +37,14 @@ beforeAll(async () => {
 
 describe("journal entries", () => {
   it("posts a balanced entry and refuses an unbalanced one", async () => {
-    const bank = await accountId(db, "1-10002");
-    const capital = await accountId(db, "3-30000");
+    const bank = await accountId(db, "11.02.04");
+    const capital = await accountId(db, "31.01.02");
     const id = await rpc<string>(db, "fin_save_journal", json({
       date: day(-30), memo: "Setoran modal",
       lines: [{ account_id: bank, debit: 50_000_000 }, { account_id: capital, credit: 50_000_000 }],
     }));
-    expect(await balance(db, "1-10002")).toBe(50_000_000);
-    expect(await balance(db, "3-30000")).toBe(-50_000_000);
+    expect(await balance(db, "11.02.04")).toBe(50_000_000);
+    expect(await balance(db, "31.01.02")).toBe(-50_000_000);
     const entry = await one<{ entry_no: string; total: string }>(
       db, "select entry_no, total from public.fin_journal_entries where id = $1", [id]);
     expect(entry.entry_no).toMatch(/^JE-\d{6}$/);
@@ -60,17 +60,17 @@ describe("journal entries", () => {
 
   it("cannot be unbalanced even by writing the table directly", async () => {
     const entry = await one<{ id: string }>(db, "select id from public.fin_journal_entries limit 1");
-    const bank = await accountId(db, "1-10002");
+    const bank = await accountId(db, "11.02.04");
     await expect(db.query(
       `insert into public.fin_journal_lines (entry_id, line_no, date, account_id, debit)
        values ($1, 99, current_date, $2, 1)`, [entry.id, bank],
     )).rejects.toThrow(/not balanced/);
-    expect(await balance(db, "1-10002")).toBe(50_000_000);
+    expect(await balance(db, "11.02.04")).toBe(50_000_000);
   });
 
   it("edits in place, keeping the number, and voids cleanly", async () => {
-    const cash = await accountId(db, "1-10001");
-    const bank = await accountId(db, "1-10002");
+    const cash = await accountId(db, "11.01.04");
+    const bank = await accountId(db, "11.02.04");
     const id = await rpc<string>(db, "fin_save_journal", json({
       date: day(-20), memo: "Tarik tunai",
       lines: [{ account_id: cash, debit: 1_000_000 }, { account_id: bank, credit: 1_000_000 }],
@@ -84,11 +84,11 @@ describe("journal entries", () => {
       db, "select entry_no, date::text from public.fin_journal_entries where id = $1", [id]);
     expect(after.entry_no).toBe(before.entry_no);
     expect(after.date).toBe(day(-19));
-    expect(await balance(db, "1-10001")).toBe(1_500_000);
+    expect(await balance(db, "11.01.04")).toBe(1_500_000);
 
     await rpc(db, "fin_void_journal", id, "salah catat");
-    expect(await balance(db, "1-10001")).toBe(0);
-    expect(await balance(db, "1-10002")).toBe(50_000_000);
+    expect(await balance(db, "11.01.04")).toBe(0);
+    expect(await balance(db, "11.02.04")).toBe(50_000_000);
     await expect(rpc(db, "fin_save_journal", json({ id, date: day(-19), lines: [] }))).rejects.toThrow(/void journal entry cannot be edited/);
   });
 });
@@ -105,7 +105,7 @@ describe("sales invoice → payment", () => {
       doc_type: "sales_invoice", date: day(-15), due_date: day(-1), contact_id: customer,
       lines: [
         { product_id: await productId("OMC-90-001"), qty: 2, unit_price: 300_000, tax_id: tax },
-        { account_id: await accountId(db, "7-70099"), description: "Jasa kirim", qty: 1, unit_price: 50_000 },
+        { account_id: await accountId(db, "71.02.03"), description: "Jasa kirim", qty: 1, unit_price: 50_000 },
       ],
     }));
     const d = await doc(invoice);
@@ -115,12 +115,12 @@ describe("sales invoice → payment", () => {
     expect(Number(d.total)).toBe(716_000);
     expect(d.status).toBe("open");
 
-    expect(await balance(db, "1-10100")).toBe(716_000);
-    expect(await balance(db, "4-40000")).toBe(-600_000);
-    expect(await balance(db, "7-70099")).toBe(-50_000);
-    expect(await balance(db, "2-20500")).toBe(-66_000);
-    expect(await balance(db, "5-50000")).toBe(200_000);
-    expect(await balance(db, "1-10200")).toBe(-200_000);
+    expect(await balance(db, "12.01.00")).toBe(716_000);
+    expect(await balance(db, "41.01.01")).toBe(-600_000);
+    expect(await balance(db, "71.02.03")).toBe(-50_000);
+    expect(await balance(db, "22.01.01")).toBe(-66_000);
+    expect(await balance(db, "51.01.01")).toBe(200_000);
+    expect(await balance(db, "13.06.01")).toBe(-200_000);
     const stock = await one<{ qty: string }>(
       db, "select sum(qty) as qty from public.fin_inventory_moves where product_id = $1", [await productId("OMC-90-001")]);
     expect(Number(stock.qty)).toBe(-2);
@@ -130,7 +130,7 @@ describe("sales invoice → payment", () => {
     const tax = (await one<{ id: string }>(db, "select id from public.fin_taxes where name = 'PPN 11%'")).id;
     const id = await rpc<string>(db, "fin_save_document", json({
       doc_type: "sales_invoice", date: day(-15), contact_id: customer, price_includes_tax: true,
-      lines: [{ account_id: await accountId(db, "4-40000"), description: "Paket", qty: 1, unit_price: 111_000, tax_id: tax }],
+      lines: [{ account_id: await accountId(db, "41.01.01"), description: "Paket", qty: 1, unit_price: 111_000, tax_id: tax }],
     }));
     const d = await doc(id);
     expect(Number(d.subtotal)).toBe(100_000);
@@ -140,7 +140,7 @@ describe("sales invoice → payment", () => {
   });
 
   it("takes a part payment, then the rest", async () => {
-    const bank = await accountId(db, "1-10002");
+    const bank = await accountId(db, "11.02.04");
     const first = await rpc<string>(db, "fin_save_payment", json({
       direction: "in", date: day(-10), cash_account_id: bank, allocations: [{ document_id: invoice, amount: 300_000 }],
     }));
@@ -157,31 +157,31 @@ describe("sales invoice → payment", () => {
     }));
     d = await doc(invoice);
     expect(d.status).toBe("paid");
-    expect(await balance(db, "1-10100")).toBe(0);
-    expect(await balance(db, "1-10002")).toBe(50_716_000);
+    expect(await balance(db, "12.01.00")).toBe(0);
+    expect(await balance(db, "11.02.04")).toBe(50_716_000);
 
     // A paid invoice cannot be voided or shrunk below what was received.
     await expect(rpc(db, "fin_void_document", invoice, "")).rejects.toThrow(/already has payments/);
     await expect(rpc(db, "fin_save_document", json({
       id: invoice, doc_type: "sales_invoice", date: day(-15), contact_id: customer,
-      lines: [{ account_id: await accountId(db, "4-40000"), qty: 1, unit_price: 100_000 }],
+      lines: [{ account_id: await accountId(db, "41.01.01"), qty: 1, unit_price: 100_000 }],
     }))).rejects.toThrow(/less than the payments/);
 
     await rpc(db, "fin_void_payment", first, "transfer dobel");
     d = await doc(invoice);
     expect(d.status).toBe("partial");
     expect(Number(d.amount_paid)).toBe(416_000);
-    expect(await balance(db, "1-10100")).toBe(300_000);
+    expect(await balance(db, "12.01.00")).toBe(300_000);
   });
 
   it("costs a bundle from its components", async () => {
     await setCost("OMO-30-001", 80_000);
-    const before = await balance(db, "5-50000");
+    const before = await balance(db, "51.01.01");
     const id = await rpc<string>(db, "fin_save_document", json({
       doc_type: "sales_invoice", date: day(-14), contact_id: customer,
       lines: [{ product_id: await productId("Inside-Out-Protocol"), qty: 3, unit_price: 800_000 }],
     }));
-    expect((await balance(db, "5-50000")) - before).toBe(3 * (100_000 + 80_000));
+    expect((await balance(db, "51.01.01")) - before).toBe(3 * (100_000 + 80_000));
     const moves = await rows<{ sku: string; qty: string }>(db,
       `select p.sku, m.qty from public.fin_inventory_moves m join public.fin_products p on p.id = m.product_id
         where m.entry_id = $1 order by p.sku`, [(await doc(id)).journal_entry_id]);
@@ -192,35 +192,35 @@ describe("sales invoice → payment", () => {
 describe("purchases, expenses and cash", () => {
   it("receives stock on a purchase invoice and pays the supplier", async () => {
     const supplier = await contact("CV Kemasan Jaya", "is_supplier");
-    const stockBefore = await balance(db, "1-10200");
-    const bankBefore = await balance(db, "1-10002");
+    const stockBefore = await balance(db, "13.06.01");
+    const bankBefore = await balance(db, "11.02.04");
     const bill = await rpc<string>(db, "fin_save_document", json({
       doc_type: "purchase_invoice", date: day(-12), contact_id: supplier,
       lines: [{ product_id: await productId("OMC-90-001"), qty: 10, unit_price: 100_000 }],
     }));
-    expect((await balance(db, "1-10200")) - stockBefore).toBe(1_000_000);
-    expect(await balance(db, "2-20100")).toBe(-1_000_000);
+    expect((await balance(db, "13.06.01")) - stockBefore).toBe(1_000_000);
+    expect(await balance(db, "21.01.00")).toBe(-1_000_000);
     await rpc(db, "fin_save_payment", json({
-      direction: "out", date: day(-11), cash_account_id: await accountId(db, "1-10002"),
+      direction: "out", date: day(-11), cash_account_id: await accountId(db, "11.02.04"),
       allocations: [{ document_id: bill, amount: 1_000_000 }],
     }));
     expect((await doc(bill)).status).toBe("paid");
-    expect(await balance(db, "2-20100")).toBe(0);
-    expect(bankBefore - (await balance(db, "1-10002"))).toBe(1_000_000);
+    expect(await balance(db, "21.01.00")).toBe(0);
+    expect(bankBefore - (await balance(db, "11.02.04"))).toBe(1_000_000);
   });
 
   it("books a paid expense, a pay-later expense, and money in, out and across", async () => {
-    const bank = await accountId(db, "1-10002");
-    const cash = await accountId(db, "1-10001");
-    const rent = await accountId(db, "6-60200");
-    const bankBefore = await balance(db, "1-10002");
+    const bank = await accountId(db, "11.02.04");
+    const cash = await accountId(db, "11.01.04");
+    const rent = await accountId(db, "62.04.02");
+    const bankBefore = await balance(db, "11.02.04");
 
     const paid = await rpc<string>(db, "fin_save_document", json({
       doc_type: "expense", date: day(-8), cash_account_id: bank,
       lines: [{ account_id: rent, description: "Sewa gudang", qty: 1, unit_price: 5_000_000 }],
     }));
     expect((await doc(paid)).status).toBe("paid");
-    expect(await balance(db, "6-60200")).toBe(5_000_000);
+    expect(await balance(db, "62.04.02")).toBe(5_000_000);
 
     await expect(rpc(db, "fin_save_document", json({
       doc_type: "expense", date: day(-8), lines: [{ account_id: rent, qty: 1, unit_price: 1 }],
@@ -231,25 +231,25 @@ describe("purchases, expenses and cash", () => {
       lines: [{ account_id: rent, description: "Sewa bulan depan", qty: 1, unit_price: 2_000_000 }],
     }));
     expect((await doc(later)).status).toBe("open");
-    expect(await balance(db, "2-20100")).toBe(-2_000_000);
+    expect(await balance(db, "21.01.00")).toBe(-2_000_000);
     await rpc(db, "fin_save_payment", json({
       direction: "out", date: day(-7), cash_account_id: bank, allocations: [{ document_id: later, amount: 2_000_000 }],
     }));
-    expect(await balance(db, "2-20100")).toBe(0);
+    expect(await balance(db, "21.01.00")).toBe(0);
 
     await rpc(db, "fin_save_document", json({
       doc_type: "receive_money", date: day(-7), cash_account_id: bank,
-      lines: [{ account_id: await accountId(db, "7-70000"), description: "Bunga", qty: 1, unit_price: 25_000 }],
+      lines: [{ account_id: await accountId(db, "71.01.01"), description: "Bunga", qty: 1, unit_price: 25_000 }],
     }));
     await rpc(db, "fin_save_document", json({
       doc_type: "spend_money", date: day(-7), cash_account_id: bank,
-      lines: [{ account_id: await accountId(db, "6-60208"), description: "Admin bank", qty: 1, unit_price: 15_000 }],
+      lines: [{ account_id: await accountId(db, "62.07.01"), description: "Admin bank", qty: 1, unit_price: 15_000 }],
     }));
     await rpc(db, "fin_save_document", json({
       doc_type: "transfer", date: day(-7), cash_account_id: bank, to_account_id: cash, amount: 500_000,
     }));
-    expect(await balance(db, "1-10001")).toBe(500_000);
-    expect(bankBefore - (await balance(db, "1-10002"))).toBe(5_000_000 + 2_000_000 - 25_000 + 15_000 + 500_000);
+    expect(await balance(db, "11.01.04")).toBe(500_000);
+    expect(bankBefore - (await balance(db, "11.02.04"))).toBe(5_000_000 + 2_000_000 - 25_000 + 15_000 + 500_000);
 
     await expect(rpc(db, "fin_save_document", json({
       doc_type: "transfer", date: day(-7), cash_account_id: bank, to_account_id: bank, amount: 1,
@@ -263,8 +263,8 @@ describe("purchases, expenses and cash", () => {
 
 describe("period lock", () => {
   it("freezes everything on or before the lock date", async () => {
-    const bank = await accountId(db, "1-10002");
-    const capital = await accountId(db, "3-30000");
+    const bank = await accountId(db, "11.02.04");
+    const capital = await accountId(db, "31.01.02");
     await rpc(db, "fin_set_lock_date", day(-25));
     const line = [{ account_id: bank, debit: 1 }, { account_id: capital, credit: 1 }];
     await expect(rpc(db, "fin_save_journal", json({ date: day(-25), lines: line }))).rejects.toThrow(/is locked/);
@@ -284,34 +284,34 @@ describe("period lock", () => {
 
 describe("opening balances, stock and fixed assets", () => {
   it("carries whatever does not balance to opening equity", async () => {
-    const before = await balance(db, "3-30999");
+    const before = await balance(db, "31.02.05");
     await rpc(db, "fin_save_opening_balances", json({
       date: day(-61),
       lines: [
-        { account_id: await accountId(db, "1-10003"), debit: 2_000_000 },
-        { account_id: await accountId(db, "2-20700"), credit: 500_000 },
+        { account_id: await accountId(db, "11.01.02"), debit: 2_000_000 },
+        { account_id: await accountId(db, "23.01.03"), credit: 500_000 },
       ],
     }));
-    expect(await balance(db, "1-10003")).toBe(2_000_000);
-    expect((await balance(db, "3-30999")) - before).toBe(-1_500_000);
+    expect(await balance(db, "11.01.02")).toBe(2_000_000);
+    expect((await balance(db, "31.02.05")) - before).toBe(-1_500_000);
     // Saving again replaces, never doubles.
     await rpc(db, "fin_save_opening_balances", json({
-      date: day(-61), lines: [{ account_id: await accountId(db, "1-10003"), debit: 3_000_000 }],
+      date: day(-61), lines: [{ account_id: await accountId(db, "11.01.02"), debit: 3_000_000 }],
     }));
-    expect(await balance(db, "1-10003")).toBe(3_000_000);
-    expect(await balance(db, "2-20700")).toBe(0);
+    expect(await balance(db, "11.01.02")).toBe(3_000_000);
+    expect(await balance(db, "23.01.03")).toBe(0);
     expect(Number((await one<{ n: string }>(db,
       "select count(*) as n from public.fin_journal_entries where source = 'opening' and status = 'posted'")).n)).toBe(1);
   });
 
   it("adjusts stock with a journal, and records opening stock without one", async () => {
     const product = await productId("OMO-30-001");
-    const stockBefore = await balance(db, "1-10200");
+    const stockBefore = await balance(db, "13.06.01");
     await rpc(db, "fin_adjust_inventory", json({ date: day(-5), mode: "adjustment", lines: [{ product_id: product, qty: -2 }] }));
-    expect((await balance(db, "1-10200")) - stockBefore).toBe(-160_000);
-    expect(await balance(db, "5-50400")).toBe(160_000);
+    expect((await balance(db, "13.06.01")) - stockBefore).toBe(-160_000);
+    expect(await balance(db, "81.02.04")).toBe(160_000);
     await rpc(db, "fin_adjust_inventory", json({ date: day(-5), mode: "opening", lines: [{ product_id: product, qty: 100 }] }));
-    expect((await balance(db, "1-10200")) - stockBefore).toBe(-160_000);
+    expect((await balance(db, "13.06.01")) - stockBefore).toBe(-160_000);
     const summary = await one<{ qty: string }>(db,
       "select qty from public.fin_inventory_summary(null) where sku = 'OMO-30-001'");
     expect(Number(summary.qty)).toBe(-3 - 2 + 100);
@@ -320,47 +320,47 @@ describe("opening balances, stock and fixed assets", () => {
   it("depreciates straight-line and never past the depreciable amount", async () => {
     const asset = await rpc<string>(db, "fin_save_fixed_asset", json({
       name: "Mesin kapsul", acquired_date: day(-45), cost: 12_000_000, residual_value: 0, useful_life_months: 2,
-      asset_account_id: await accountId(db, "1-10702"), accum_account_id: await accountId(db, "1-10752"),
-      expense_account_id: await accountId(db, "6-60300"),
+      asset_account_id: await accountId(db, "15.03.01"), accum_account_id: await accountId(db, "16.02.01"),
+      expense_account_id: await accountId(db, "64.01.05"),
     }));
     const startMonth = day(-45).slice(0, 8) + "01";
     const first = await rpc<{ assets: number; amount: number }>(db, "fin_run_depreciation", startMonth);
     expect(first).toMatchObject({ assets: 1, amount: 6_000_000 });
     // Running the same month twice does nothing.
     expect(await rpc<{ assets: number }>(db, "fin_run_depreciation", startMonth)).toMatchObject({ assets: 0 });
-    expect(await balance(db, "6-60300")).toBe(6_000_000);
-    expect(await balance(db, "1-10752")).toBe(-6_000_000);
+    expect(await balance(db, "64.01.05")).toBe(6_000_000);
+    expect(await balance(db, "16.02.01")).toBe(-6_000_000);
     const register = await one<{ book_value: string; months_done: string }>(db,
       "select book_value, months_done from public.fin_fixed_asset_register() where id = $1", [asset]);
     expect(Number(register.book_value)).toBe(6_000_000);
     await expect(rpc(db, "fin_delete_fixed_asset", asset)).rejects.toThrow(/already has depreciation/);
     await rpc(db, "fin_void_depreciation", startMonth);
-    expect(await balance(db, "6-60300")).toBe(0);
+    expect(await balance(db, "64.01.05")).toBe(0);
     expect(await rpc<{ assets: number }>(db, "fin_run_depreciation", startMonth)).toMatchObject({ assets: 1 });
   });
 
   it("catches up an asset registered after its month was already run", async () => {
     const startMonth = day(-45).slice(0, 8) + "01";
-    const before = await balance(db, "6-60300");
+    const before = await balance(db, "64.01.05");
     await rpc(db, "fin_save_fixed_asset", json({
       name: "Timbangan digital", acquired_date: day(-45), cost: 2_400_000, residual_value: 0, useful_life_months: 24,
-      asset_account_id: await accountId(db, "1-10702"), accum_account_id: await accountId(db, "1-10752"),
-      expense_account_id: await accountId(db, "6-60300"),
+      asset_account_id: await accountId(db, "15.03.01"), accum_account_id: await accountId(db, "16.02.01"),
+      expense_account_id: await accountId(db, "64.01.05"),
     }));
     // Only the new asset is due; the one depreciated earlier is not charged twice.
     expect(await rpc<{ assets: number; amount: number }>(db, "fin_run_depreciation", startMonth)).toMatchObject({ assets: 1, amount: 100_000 });
-    expect((await balance(db, "6-60300")) - before).toBe(100_000);
+    expect((await balance(db, "64.01.05")) - before).toBe(100_000);
     expect(await rpc<{ assets: number }>(db, "fin_run_depreciation", startMonth)).toMatchObject({ assets: 0 });
     // Undoing the month undoes both runs.
     await rpc(db, "fin_void_depreciation", startMonth);
-    expect(await balance(db, "6-60300")).toBe(0);
+    expect(await balance(db, "64.01.05")).toBe(0);
     expect(await rpc<{ assets: number }>(db, "fin_run_depreciation", startMonth)).toMatchObject({ assets: 2 });
   });
 });
 
 describe("bank reconciliation", () => {
   it("only saves when the ticked lines reach the statement balance", async () => {
-    const cash = await accountId(db, "1-10001");
+    const cash = await accountId(db, "11.01.04");
     const ws = await rpc<{ lines: { id: number; debit: number }[]; book_balance: number }>(
       db, "fin_reconciliation_workspace", cash, day(0));
     expect(Number(ws.book_balance)).toBe(500_000);
@@ -376,7 +376,7 @@ describe("bank reconciliation", () => {
     await expect(rpc(db, "fin_void_document", transfer.id, "")).rejects.toThrow(/has been reconciled/);
     await rpc(db, "fin_delete_reconciliation", id);
     await rpc(db, "fin_void_document", transfer.id, "uji");
-    expect(await balance(db, "1-10001")).toBe(0);
+    expect(await balance(db, "11.01.04")).toBe(0);
   });
 });
 
@@ -409,8 +409,8 @@ describe("reports", () => {
 
   it("keeps a running balance in the general ledger that ends at the account balance", async () => {
     const gl = await rpc<{ closing: number; count: number; rows: { balance: number }[] }>(
-      db, "fin_general_ledger", await accountId(db, "1-10002"), day(-60), day(0), 500, 0);
-    expect(Number(gl.closing)).toBe(await balance(db, "1-10002"));
+      db, "fin_general_ledger", await accountId(db, "11.02.04"), day(-60), day(0), 500, 0);
+    expect(Number(gl.closing)).toBe(await balance(db, "11.02.04"));
     expect(Number(gl.rows[gl.rows.length - 1].balance)).toBe(Number(gl.closing));
     expect(gl.count).toBe(gl.rows.length);
   });
@@ -433,7 +433,7 @@ describe("reports", () => {
     expect(dash).toHaveProperty("pl");
     expect(dash).toHaveProperty("cash_accounts");
     expect((dash.monthly as unknown[]).length).toBe(12);
-    expect(Number(dash.cash_total)).toBe((await balance(db, "1-10001")) + (await balance(db, "1-10002")) + (await balance(db, "1-10003")));
+    expect(Number(dash.cash_total)).toBe((await balance(db, "11.01.04")) + (await balance(db, "11.02.04")) + (await balance(db, "11.01.02")));
   });
 
   it("writes an audit trail for what was done", async () => {

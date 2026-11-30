@@ -17,7 +17,7 @@ describe("migrations", () => {
               (select count(*) from public.fin_products) as products`,
     );
     expect(Number(counts.accounts)).toBeGreaterThan(60);
-    expect(Number(counts.links)).toBe(15);
+    expect(Number(counts.links)).toBe(29);
     expect(Number(counts.channels)).toBe(11);
     expect(Number(counts.products)).toBe(21);
   });

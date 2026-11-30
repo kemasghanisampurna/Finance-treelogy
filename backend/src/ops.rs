@@ -409,7 +409,10 @@ pub static OPS: &[Op] = &[
     read("tags.list", "
         select coalesce(jsonb_agg(jsonb_build_object(
                  'id', t.id, 'name', t.name, 'is_active', t.is_active,
-                 'documents', (select count(*) from public.fin_document_tags dt where dt.tag_id = t.id))
+                 'documents', (select count(*) from public.fin_document_tags dt where dt.tag_id = t.id)
+                              + (select count(*) from public.fin_order_postings op
+                                   join public.fin_channels ch on ch.channel = op.channel_key
+                                  where ch.tag_id = t.id and op.state = 'posted'))
                  order by t.is_active desc, lower(t.name)), '[]'::jsonb)
           from public.fin_tags t"),
     write("tag.save", &[], "select to_jsonb(public.fin_save_tag($1))"),
@@ -428,6 +431,16 @@ pub static OPS: &[Op] = &[
             join public.fin_account_categories c on c.key = a.category
            where c.class in ('income', 'expense')
              and l.date >= ($1->>'from')::date and l.date <= ($1->>'to')::date
+          union all
+          -- Channel orders carry their channel's tag, as Jurnal tags each channel's invoices.
+          select ch.tag_id, l.entry_id, c.key, l.credit - l.debit
+            from public.fin_journal_lines l
+            join public.fin_journal_entries e on e.id = l.entry_id and e.source = 'channel_order'
+            join public.fin_channels ch on ch.channel = l.channel and ch.tag_id is not null
+            join public.fin_accounts a on a.id = l.account_id
+            join public.fin_account_categories c on c.key = a.category
+           where not l.is_void and c.class in ('income', 'expense')
+             and l.date >= ($1->>'from')::date and l.date <= ($1->>'to')::date
         ),
         -- Every tagged document of the period counts, also one that only moves the balance
         -- sheet (seed bought into inventory): it carries the tag all the same.
@@ -437,10 +450,17 @@ pub static OPS: &[Op] = &[
             join public.fin_documents d on d.id = dt.document_id and d.status <> 'void'
            where d.date >= ($1->>'from')::date and d.date <= ($1->>'to')::date
            group by dt.tag_id
+          union all
+          select ch.tag_id, count(*)
+            from public.fin_order_postings op
+            join public.fin_channels ch on ch.channel = op.channel_key and ch.tag_id is not null
+           where op.state = 'posted'
+             and op.posted_date >= ($1->>'from')::date and op.posted_date <= ($1->>'to')::date
+           group by ch.tag_id
         )
         select coalesce(jsonb_agg(to_jsonb(y) order by y.name), '[]'::jsonb)
           from (select t.id, t.name, t.is_active,
-                       coalesce((select n.documents from n where n.tag_id = t.id), 0) as documents,
+                       coalesce((select sum(n.documents) from n where n.tag_id = t.id), 0) as documents,
                        coalesce(sum(x.amount) filter (where x.category in ('revenue', 'other_income')), 0) as income,
                        coalesce(-sum(x.amount) filter (where x.category = 'cogs'), 0) as cogs,
                        coalesce(-sum(x.amount) filter (where x.category in ('expense', 'other_expense')), 0) as expense,

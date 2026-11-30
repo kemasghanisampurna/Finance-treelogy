@@ -74,15 +74,15 @@ describe("omnichannel sales sync", () => {
     expect(result).toMatchObject({ processed: 8, posted: 5, skipped: 3, remaining: 0, caught_up: true });
 
     // Shopee: 2 × (565,000 − 65,000) = 1,000,000 — not the 950,000 the buyer paid after a platform voucher.
-    expect(await balance(db, "1-10103")).toBe(1_000_000);
+    expect(await balance(db, "11.00.11")).toBe(1_000_000);
     // Website: goods 585,000 + shipping 20,000 kept by the seller.
-    expect(await balance(db, "1-10105")).toBe(605_000);
-    expect(await balance(db, "5-50300")).toBe(-20_000);
+    expect(await balance(db, "11.00.13")).toBe(605_000);
+    expect(await balance(db, "71.02.04")).toBe(-20_000);
     // Tokopedia and TikTok Shop share one receivable.
-    expect(await balance(db, "1-10104")).toBe(1_050_000);
+    expect(await balance(db, "11.00.12")).toBe(1_050_000);
     // Consignment goes to its own receivable.
-    expect(await balance(db, "1-10101")).toBe(8_000_000);
-    expect(await balance(db, "4-40000")).toBe(-(1_000_000 + 585_000 + 1_050_000 + 8_000_000));
+    expect(await balance(db, "15.00.01")).toBe(8_000_000);
+    expect(await balance(db, "41.01.01")).toBe(-(1_000_000 + 585_000 + 1_050_000 + 8_000_000));
 
     expect(await posting("tokopedia", "T1")).toBeUndefined();
     expect(await posting("shopee", "S-OLD")).toBeUndefined();
@@ -117,7 +117,7 @@ describe("omnichannel sales sync", () => {
       db, "select name, kind from public.fin_products where sku = 'SKU-BARU-XYZ'");
     expect(created).toEqual({ name: "Produk Baru", kind: "goods" });
     expect((await posting("tiktok_shop", "TT1")).uncosted_lines).toBe(3);
-    expect(await balance(db, "5-50000")).toBe(0);
+    expect(await balance(db, "51.01.01")).toBe(0);
   });
 
   it("books cost of goods once unit costs are known, per component and per purpose", async () => {
@@ -134,17 +134,16 @@ describe("omnichannel sales sync", () => {
       result = await rpc<{ remaining: number }>(db, "fin_recost_channel_sales", day(-40), started, 3);
     }
 
-    // HPP: S1 2×100k, W1 80k, CS-001 10×180k, CS-002 180k, TT1 bundle 100k+80k.
-    expect(await balance(db, "5-50000")).toBe(200_000 + 80_000 + 1_800_000 + 180_000 + 180_000);
-    // The free gift is a promotion cost, not cost of sales.
-    expect(await balance(db, "6-60005")).toBe(15_000);
-    // The resend earns nothing; what left the shelf is written off.
-    expect(await balance(db, "5-50500")).toBe(100_000);
+    // As in Jurnal, products carry no account of their own and channels no COGS account, so
+    // everything that left the shelf is in COGS (51.01.01): S1 2×100k, W1 80k, CS-001 10×180k,
+    // CS-002 180k, TT1 bundle 100k+80k, the free gift 15k and the resend 100k.
+    expect(await balance(db, "51.01.01")).toBe(200_000 + 80_000 + 1_800_000 + 180_000 + 180_000 + 15_000 + 100_000);
+    // The resend earns nothing.
     const resend = await posting("manual", "RS-001");
     expect(Number(resend.gross)).toBe(0);
     expect(Number(resend.cogs)).toBe(100_000);
 
-    expect(await balance(db, "1-10200")).toBe(-(200_000 + 80_000 + 1_800_000 + 180_000 + 180_000 + 15_000 + 100_000));
+    expect(await balance(db, "13.06.01")).toBe(-(200_000 + 80_000 + 1_800_000 + 180_000 + 180_000 + 15_000 + 100_000));
     const stock = await one<{ qty: string }>(db, "select qty from public.fin_inventory_summary(null) where sku = 'OMC-90-001'");
     expect(Number(stock.qty)).toBe(-(2 + 1 + 1));
     expect((await posting("tiktok_shop", "TT1")).uncosted_lines).toBe(1);
@@ -162,7 +161,7 @@ describe("omnichannel sales sync", () => {
     expect(after.entry_id).toBe(before.entry_id);
     expect((await entry(after.entry_id)).entry_no).toBe(entryBefore.entry_no);
     expect(Number(after.gross)).toBe(1_190_000);
-    expect(await balance(db, "1-10105")).toBe(1_190_000);
+    expect(await balance(db, "11.00.13")).toBe(1_190_000);
   });
 
   it("takes a cancelled order back out, and brings it back if it is reinstated", async () => {
@@ -174,7 +173,7 @@ describe("omnichannel sales sync", () => {
     expect(await sync()).toMatchObject({ reversed: 1 });
     expect((await posting("shopee", "S1")).state).toBe("reversed");
     expect((await entry(before.entry_id)).status).toBe("void");
-    expect(await balance(db, "1-10103")).toBe(0);
+    expect(await balance(db, "11.00.11")).toBe(0);
     const stock = await one<{ qty: string }>(db, "select qty from public.fin_inventory_summary(null) where sku = 'OMC-90-001'");
     expect(Number(stock.qty)).toBe(-2);
 
@@ -187,13 +186,13 @@ describe("omnichannel sales sync", () => {
     expect(again.state).toBe("posted");
     expect(again.entry_id).toBe(before.entry_id);
     expect((await entry(again.entry_id)).status).toBe("posted");
-    expect(await balance(db, "1-10103")).toBe(1_000_000);
+    expect(await balance(db, "11.00.11")).toBe(1_000_000);
   });
 
   it("never rewrites a closed period: a late change is reversed and rebooked today", async () => {
     await rpc(db, "fin_set_lock_date", day(-10));
     const before = await posting("shopee", "S1");
-    const revenueBefore = await balance(db, "4-40000");
+    const revenueBefore = await balance(db, "41.01.01");
     await putOrder(db, {
       channel: "shopee", id: "S1", createdAt: at(-30), stage: "completed",
       lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 565_000, unitDiscount: 65_000 }],
@@ -209,8 +208,8 @@ describe("omnichannel sales sync", () => {
       "select date::text from public.fin_journal_entries where source_ref = $1", [original.source_ref + "#rev"]);
     expect(reversal.date).toBe(day(0));
     expect((await entry(after.entry_id)).date).toBe(day(0));
-    expect(await balance(db, "1-10103")).toBe(500_000);
-    expect((await balance(db, "4-40000")) - revenueBefore).toBe(500_000);
+    expect(await balance(db, "11.00.11")).toBe(500_000);
+    expect((await balance(db, "41.01.01")) - revenueBefore).toBe(500_000);
 
     // A cancellation in a closed period is a reversal too, never a void.
     await putOrder(db, {
@@ -220,7 +219,7 @@ describe("omnichannel sales sync", () => {
     const cs2 = await posting("manual", "CS-002");
     await sync();
     expect((await entry(cs2.entry_id)).status).toBe("posted");
-    expect(await balance(db, "1-10101")).toBe(8_000_000);
+    expect(await balance(db, "15.00.01")).toBe(8_000_000);
 
     // An order that arrives late for a closed period is booked on the first open day.
     await putOrder(db, {
@@ -236,7 +235,7 @@ describe("omnichannel sales sync", () => {
     await db.query("delete from public.orders where channel = 'shopee' and id = 'S-LATE'");
     expect(await sync()).toMatchObject({ reversed: 1 });
     expect((await posting("shopee", "S-LATE")).state).toBe("reversed");
-    expect(await balance(db, "1-10103")).toBe(500_000);
+    expect(await balance(db, "11.00.11")).toBe(500_000);
   });
 
   it("re-evaluates every order when the start of the books moves", async () => {
@@ -292,21 +291,21 @@ describe("omnichannel sales sync", () => {
     // 1,170,000 goods include 11% PPN → 115,946; shipping carries none.
     expect(Number(w1.tax)).toBe(115_946);
     expect(Number(w1.gross)).toBe(1_190_000);
-    expect(await balance(db, "2-20500")).toBeLessThan(0);
+    expect(await balance(db, "22.01.01")).toBeLessThan(0);
     await rpc(db, "fin_save_settings", json({ is_pkp: false }));
     await sync();
-    expect(await balance(db, "2-20500")).toBe(0);
+    expect(await balance(db, "22.01.01")).toBe(0);
   });
 });
 
 describe("channel payouts", () => {
   it("clears the receivable into the bank and books what the marketplace kept", async () => {
-    const bank = await accountId(db, "1-10002");
+    const bank = await accountId(db, "11.02.04");
     const id = await rpc<string>(db, "fin_save_settlement", json({
       channel: "shopee", date: day(-1), cash_account_id: bank, net_amount: 440_000,
       fees: [
-        { account_id: await accountId(db, "6-60001"), description: "Komisi", amount: 45_000 },
-        { account_id: await accountId(db, "6-60002"), description: "Gratis ongkir XTRA", amount: 15_000 },
+        { account_id: await accountId(db, "51.03.03"), description: "Komisi", amount: 45_000 },
+        { account_id: await accountId(db, "61.01.04"), description: "Gratis ongkir XTRA", amount: 15_000 },
       ],
       mark_through: day(0), reference: "Saldo penjual 26 Nov",
     }));
@@ -315,20 +314,20 @@ describe("channel payouts", () => {
     expect(s).toMatchObject({ settle_no: "SET-00001" });
     expect(Number(s.gross_amount)).toBe(500_000);
     expect(Number(s.net_amount)).toBe(440_000);
-    expect(await balance(db, "1-10103")).toBe(0);
-    expect(await balance(db, "1-10002")).toBe(440_000);
-    expect(await balance(db, "6-60001")).toBe(45_000);
-    expect(await balance(db, "6-60002")).toBe(15_000);
+    expect(await balance(db, "11.00.11")).toBe(0);
+    expect(await balance(db, "11.02.04")).toBe(440_000);
+    expect(await balance(db, "51.03.03")).toBe(45_000);
+    expect(await balance(db, "61.01.04")).toBe(15_000);
     expect((await posting("shopee", "S1")).settlement_id).toBe(id);
 
     await rpc(db, "fin_void_settlement", id, "salah input");
-    expect(await balance(db, "1-10103")).toBe(500_000);
-    expect(await balance(db, "1-10002")).toBe(0);
+    expect(await balance(db, "11.00.11")).toBe(500_000);
+    expect(await balance(db, "11.02.04")).toBe(0);
     expect((await posting("shopee", "S1")).settlement_id).toBeNull();
   });
 
   it("credits the customer when a typed-in sale is paid", async () => {
-    const bank = await accountId(db, "1-10002");
+    const bank = await accountId(db, "11.02.04");
     const p = await posting("manual", "CS-001");
     await rpc(db, "fin_save_settlement", json({
       channel: "manual:CS", date: day(-1), cash_account_id: bank, net_amount: 8_000_000,
@@ -340,7 +339,7 @@ describe("channel payouts", () => {
         where e.source = 'settlement' and e.status = 'posted' and l.credit > 0`);
     expect(credit.contact_id).toBe(p.contact_id);
     expect(Number(credit.credit)).toBe(8_000_000);
-    expect(await balance(db, "1-10101")).toBe(0);
+    expect(await balance(db, "15.00.01")).toBe(0);
 
     const aging = await rows<{ contact_name: string }>(db, "select * from public.fin_aging_summary('receivable', $1)", [day(0)]);
     expect(aging.some((r) => r.contact_name === "Toko Sehat Alami")).toBe(false);
@@ -351,7 +350,7 @@ describe("channel payouts", () => {
   });
 
   it("rejects a payout with nothing in it or a fee without an account", async () => {
-    const bank = await accountId(db, "1-10002");
+    const bank = await accountId(db, "11.02.04");
     await expect(rpc(db, "fin_save_settlement", json({
       channel: "shopee", date: day(-1), cash_account_id: bank, net_amount: 0,
     }))).rejects.toThrow(/Enter the funds received/);

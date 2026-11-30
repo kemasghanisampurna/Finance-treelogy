@@ -76,14 +76,14 @@ const openTotal = channels.reduce((sum, channel) => sum + channel.open_gross, 0)
 const channelName = (key: string) => channels.find((c) => c.channel === key)?.name ?? key;
 ---
 
-<App title="Penjualan">
-  <PageHeader title="Penjualan" description="Faktur ke pelanggan, penjualan dari kanal omnichannel, dan pencairan dana marketplace.">
+<App title="Sales">
+  <PageHeader title="Sales" description="Invoices to customers, sales from omnichannel channels, and marketplace payouts.">
     <Fragment slot="actions">
       {
         writable ? (
           <>
-            <a href="/penjualan/pencairan/baru" class="btn btn-outline">Catat pencairan</a>
-            <a href="/penjualan/faktur/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Buat faktur</a>
+            <a href="/penjualan/pencairan/baru" class="btn btn-outline">Record payout</a>
+            <a href="/penjualan/faktur/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Create invoice</a>
           </>
         ) : null
       }
@@ -96,9 +96,9 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
       fallback="faktur"
       reset={["status", "q", "kanal", "buku", "periode", "dari", "sampai"]}
       options={[
-        { value: "faktur", label: "Faktur penjualan" },
-        { value: "pesanan", label: "Pesanan kanal" },
-        { value: "pencairan", label: "Pencairan" },
+        { value: "faktur", label: "Sales invoices" },
+        { value: "pesanan", label: "Channel orders" },
+        { value: "pencairan", label: "Payouts" },
       ]}
     />
   </div>
@@ -107,23 +107,23 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
     tab === "faktur" && data.sales ? (
       <>
         <div class="mb-2 grid gap-4 sm:grid-cols-3">
-          <StatCard label="Faktur belum dibayar" value={formatRupiah(data.sales.stats.unpaid_amount)} hint={`${formatAmount(data.sales.stats.unpaid_count)} faktur`} tone="warning" href="/penjualan?status=unpaid" />
-          <StatCard label="Faktur lewat jatuh tempo" value={formatRupiah(data.sales.stats.overdue_amount)} hint={`${formatAmount(data.sales.stats.overdue_count)} faktur`} tone={data.sales.stats.overdue_count > 0 ? "negative" : "default"} href="/penjualan?status=overdue" />
-          <StatCard label="Pembayaran diterima 30 hari terakhir" value={formatRupiah(data.sales.stats.received_amount)} hint={`${formatAmount(data.sales.stats.received_count)} pembayaran`} tone="positive" />
+          <StatCard label="Unpaid invoices" value={formatRupiah(data.sales.stats.unpaid_amount)} hint={`${formatAmount(data.sales.stats.unpaid_count)} ${data.sales.stats.unpaid_count === 1 ? "invoice" : "invoices"}`} tone="warning" href="/penjualan?status=unpaid" />
+          <StatCard label="Overdue invoices" value={formatRupiah(data.sales.stats.overdue_amount)} hint={`${formatAmount(data.sales.stats.overdue_count)} ${data.sales.stats.overdue_count === 1 ? "invoice" : "invoices"}`} tone={data.sales.stats.overdue_count > 0 ? "negative" : "default"} href="/penjualan?status=overdue" />
+          <StatCard label="Payments received, last 30 days" value={formatRupiah(data.sales.stats.received_amount)} hint={`${formatAmount(data.sales.stats.received_count)} ${data.sales.stats.received_count === 1 ? "payment" : "payments"}`} tone="positive" />
         </div>
-        <p class="mb-6 text-right text-xs text-muted-foreground">Saldo untuk seluruh periode, kecuali disebutkan lain.</p>
+        <p class="mb-6 text-right text-xs text-muted-foreground">Balances cover all periods unless stated otherwise.</p>
         <Section flush>
           <Fragment slot="actions">
-            <Filters search="Cari nomor, pelanggan, catatan…" keep={["tab"]}>
+            <Filters search="Search number, customer, memo…" keep={["tab"]}>
               <select name="status" class="field w-44" aria-label="Status">
-                <option value="">Semua status</option>
-                <option value="unpaid" selected={param(url, "status") === "unpaid"}>Belum dibayar</option>
-                <option value="overdue" selected={param(url, "status") === "overdue"}>Lewat jatuh tempo</option>
-                <option value="paid" selected={param(url, "status") === "paid"}>Lunas</option>
-                <option value="void" selected={param(url, "status") === "void"}>Dibatalkan</option>
+                <option value="">All status</option>
+                <option value="unpaid" selected={param(url, "status") === "unpaid"}>Unpaid</option>
+                <option value="overdue" selected={param(url, "status") === "overdue"}>Overdue</option>
+                <option value="paid" selected={param(url, "status") === "paid"}>Paid</option>
+                <option value="void" selected={param(url, "status") === "void"}>Void</option>
               </select>
               <select name="tag" class="field w-44" aria-label="Tag">
-                <option value="">Semua tag</option>
+                <option value="">All tags</option>
                 {channels.map((channel) => (
                   <option value={`kanal:${channel.channel}`} selected={tagParam === `kanal:${channel.channel}`}>{channel.name}</option>
                 ))}
@@ -137,14 +137,14 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
             <SalesInvoiceTable rows={data.sales.rows} />
           ) : (
             <EmptyState
-              title={param(url, "status") || param(url, "q") || tagParam ? "Tidak ada penjualan yang cocok" : "Belum ada penjualan"}
-              description="Pesanan dari marketplace dan website masuk otomatis setelah dibayar; faktur dibuat untuk penjualan yang ditagihkan langsung ke pelanggan."
+              title={param(url, "status") || param(url, "q") || tagParam ? "No matching sales" : "No sales yet"}
+              description="Marketplace and website orders arrive automatically once paid; create invoices for sales billed directly to customers."
             >
               <ShoppingBagIcon slot="icon" aria-hidden="true" />
-              {writable ? <a href="/penjualan/faktur/baru" class="btn btn-primary">Buat faktur</a> : null}
+              {writable ? <a href="/penjualan/faktur/baru" class="btn btn-primary">Create invoice</a> : null}
             </EmptyState>
           )}
-          <Pagination slot="footer" total={data.sales.total} pageSize={PAGE_SIZE} noun="penjualan" />
+          <Pagination slot="footer" total={data.sales.total} pageSize={PAGE_SIZE} noun="sales" />
         </Section>
       </>
     ) : null
@@ -154,35 +154,35 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
     tab === "pesanan" && data.orders ? (
       <>
         <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Penjualan dibukukan" value={formatRupiah(data.orders.summary.gross)} hint={`${formatAmount(data.orders.summary.posted)} dari ${formatAmount(data.orders.summary.orders)} pesanan`} />
-          <StatCard label="Harga pokok" value={formatRupiah(data.orders.summary.cogs)} hint={data.orders.summary.uncosted > 0 ? `${formatAmount(data.orders.summary.uncosted)} pesanan belum ber-HPP` : "Semua pesanan sudah ber-HPP"} tone={data.orders.summary.uncosted > 0 ? "warning" : "default"} href={data.orders.summary.uncosted > 0 ? "/produk" : undefined} />
-          <StatCard label="Belum dicairkan (periode ini)" value={formatRupiah(data.orders.summary.unsettled)} />
-          <StatCard label="Total piutang kanal" value={formatRupiah(openTotal)} hint="Semua periode" href="/penjualan?tab=pencairan" />
+          <StatCard label="Sales posted" value={formatRupiah(data.orders.summary.gross)} hint={`${formatAmount(data.orders.summary.posted)} of ${formatAmount(data.orders.summary.orders)} orders`} />
+          <StatCard label="Cost of goods sold" value={formatRupiah(data.orders.summary.cogs)} hint={data.orders.summary.uncosted > 0 ? `${formatAmount(data.orders.summary.uncosted)} ${data.orders.summary.uncosted === 1 ? "order" : "orders"} without COGS` : "All orders have COGS"} tone={data.orders.summary.uncosted > 0 ? "warning" : "default"} href={data.orders.summary.uncosted > 0 ? "/produk" : undefined} />
+          <StatCard label="Not yet paid out (this period)" value={formatRupiah(data.orders.summary.unsettled)} />
+          <StatCard label="Total channel receivables" value={formatRupiah(openTotal)} hint="All periods" href="/penjualan?tab=pencairan" />
         </div>
         <Section flush>
           <Fragment slot="actions">
-            <Filters search="Cari nomor pesanan atau pembeli…" range={range} keep={["tab"]}>
-              <label class="sr-only" for="f-kanal">Kanal</label>
+            <Filters search="Search order number or buyer…" range={range} keep={["tab"]}>
+              <label class="sr-only" for="f-kanal">Channel</label>
               <select id="f-kanal" name="kanal" class="field w-auto">
-                <option value="">Semua kanal</option>
+                <option value="">All channels</option>
                 {channels.map((c) => <option value={c.channel} selected={param(url, "kanal") === c.channel}>{c.name}</option>)}
               </select>
-              <label class="sr-only" for="f-buku">Status pembukuan</label>
+              <label class="sr-only" for="f-buku">Posting status</label>
               <select id="f-buku" name="buku" class="field w-auto">
-                <option value="">Semua status</option>
-                <option value="posted" selected={param(url, "buku") === "posted"}>Dibukukan</option>
-                <option value="unsettled" selected={param(url, "buku") === "unsettled"}>Belum dicairkan</option>
-                <option value="uncosted" selected={param(url, "buku") === "uncosted"}>Belum ber-HPP</option>
-                <option value="reversed" selected={param(url, "buku") === "reversed"}>Dibatalkan</option>
-                <option value="unposted" selected={param(url, "buku") === "unposted"}>Tidak dibukukan</option>
+                <option value="">All status</option>
+                <option value="posted" selected={param(url, "buku") === "posted"}>Posted</option>
+                <option value="unsettled" selected={param(url, "buku") === "unsettled"}>Not yet paid out</option>
+                <option value="uncosted" selected={param(url, "buku") === "uncosted"}>Without COGS</option>
+                <option value="reversed" selected={param(url, "buku") === "reversed"}>Void</option>
+                <option value="unposted" selected={param(url, "buku") === "unposted"}>Not posted</option>
               </select>
             </Filters>
-            {writable ? <SyncButton client:idle label="Sinkronkan" /> : null}
+            {writable ? <SyncButton client:idle label="Sync" /> : null}
           </Fragment>
           {data.orders.rows.length > 0 ? (
             <table class="tbl tbl-tight">
               <thead>
-                <tr><th>Tanggal</th><th>Kanal</th><th>Nomor pesanan</th><th>Pembeli</th><th>Status</th><th>Pembukuan</th><th class="right" title="Jumlah yang dibayar pembeli">Dibayar</th><th class="right">Dibukukan</th><th class="right">HPP</th></tr>
+                <tr><th>Date</th><th>Channel</th><th>Order number</th><th>Buyer</th><th>Status</th><th>Posting</th><th class="right" title="Amount the buyer paid">Paid</th><th class="right">Posted</th><th class="right">COGS</th></tr>
               </thead>
               <tbody>
                 {data.orders.rows.map((order) => (
@@ -194,28 +194,28 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
                     <td>{ORDER_STAGE[order.stage] ?? order.stage}</td>
                     <td>
                       {order.state === "posted" ? (
-                        order.settlement_id ? <Badge tone="positive">Dicairkan</Badge> : <Badge tone="info">Dibukukan</Badge>
+                        order.settlement_id ? <Badge tone="positive">Paid out</Badge> : <Badge tone="info">Posted</Badge>
                       ) : order.state === "reversed" ? (
-                        <Badge tone="muted">Dibatalkan</Badge>
+                        <Badge tone="muted">Void</Badge>
                       ) : (
-                        <Badge tone="muted">Tidak dibukukan</Badge>
+                        <Badge tone="muted">Not posted</Badge>
                       )}
                     </td>
                     <td class="right"><Money value={order.total} tone="muted" /></td>
                     <td class="right"><Money value={order.state === "posted" ? order.gross : 0} dash /></td>
                     <td class="right">
-                      {order.state === "posted" && (order.uncosted_lines ?? 0) > 0 ? <Badge tone="warning">Belum lengkap</Badge> : <Money value={order.state === "posted" ? order.cogs : 0} dash />}
+                      {order.state === "posted" && (order.uncosted_lines ?? 0) > 0 ? <Badge tone="warning">Incomplete</Badge> : <Money value={order.state === "posted" ? order.cogs : 0} dash />}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <EmptyState title="Tidak ada pesanan pada saringan ini" description="Ubah periode atau saringan. Pesanan dibukukan saat sudah dibayar pembeli; nilainya harga jual setelah diskon penjual, sebelum potongan marketplace." >
+            <EmptyState title="No orders match this filter" description="Change the period or filter. Orders are posted once the buyer has paid; the amount is the sell price after seller discounts, before marketplace deductions." >
               <ShoppingBagIcon slot="icon" aria-hidden="true" />
             </EmptyState>
           )}
-          <Pagination slot="footer" total={data.orders.total} pageSize={PAGE_SIZE} noun="pesanan" />
+          <Pagination slot="footer" total={data.orders.total} pageSize={PAGE_SIZE} noun="orders" />
         </Section>
       </>
     ) : null
@@ -224,40 +224,40 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
   {
     tab === "pencairan" && data.settlements ? (
       <>
-        <Section title="Dana yang belum dicairkan" description="Penjualan yang sudah dibukukan tetapi dananya masih di marketplace, payment gateway, atau pelanggan" class="mb-6" flush>
+        <Section title="Funds not yet paid out" description="Sales already posted whose funds are still with the marketplace, payment gateway or customer" class="mb-6" flush>
           <table class="tbl">
-            <thead><tr><th>Kanal</th><th class="right">Pesanan</th><th>Tertua</th><th>Pencairan terakhir</th><th class="right">Belum dicairkan</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+            <thead><tr><th>Channel</th><th class="right">Orders</th><th>Oldest</th><th>Last payout</th><th class="right">Not yet paid out</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {channels.filter((c) => c.open_gross !== 0 || c.posted_orders > 0).map((c) => (
                 <tr>
                   <td class="font-medium">{c.name}</td>
                   <td class="right num">{formatAmount(c.open_orders)}</td>
                   <td>{c.oldest_open ? formatDate(c.oldest_open) : "–"}</td>
-                  <td>{c.last_settlement ? formatDate(c.last_settlement) : "Belum pernah"}</td>
+                  <td>{c.last_settlement ? formatDate(c.last_settlement) : "Never"}</td>
                   <td class="right"><Money value={c.open_gross} dash /></td>
-                  <td class="right" data-print="hide">{writable && c.open_gross > 0 ? <a href={`/penjualan/pencairan/baru?kanal=${encodeURIComponent(c.channel)}`} class="btn btn-outline btn-sm">Catat pencairan</a> : null}</td>
+                  <td class="right" data-print="hide">{writable && c.open_gross > 0 ? <a href={`/penjualan/pencairan/baru?kanal=${encodeURIComponent(c.channel)}`} class="btn btn-outline btn-sm">Record payout</a> : null}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot><tr><td colspan="4">Total</td><td class="right"><Money value={openTotal} /></td><td></td></tr></tfoot>
           </table>
         </Section>
-        <Section title="Riwayat pencairan" flush>
+        <Section title="Payout history" flush>
           <Filters slot="actions" range={range} keep={["tab"]}>
-            <label class="sr-only" for="f-kanal2">Kanal</label>
+            <label class="sr-only" for="f-kanal2">Channel</label>
             <select id="f-kanal2" name="kanal" class="field w-auto">
-              <option value="">Semua kanal</option>
+              <option value="">All channels</option>
               {channels.map((c) => <option value={c.channel} selected={param(url, "kanal") === c.channel}>{c.name}</option>)}
             </select>
           </Filters>
           {data.settlements.rows.length > 0 ? (
             <table class="tbl">
-              <thead><tr><th>Tanggal</th><th>Nomor</th><th>Kanal</th><th>Masuk ke</th><th class="right">Pesanan</th><th class="right">Nilai penjualan</th><th class="right">Potongan</th><th class="right">Dana diterima</th></tr></thead>
+              <thead><tr><th>Date</th><th>Number</th><th>Channel</th><th>Deposit to</th><th class="right">Orders</th><th class="right">Sales amount</th><th class="right">Deductions</th><th class="right">Funds received</th></tr></thead>
               <tbody>
                 {data.settlements.rows.map((s) => (
                   <tr class={s.status === "void" ? "text-muted-foreground" : undefined}>
                     <td class="whitespace-nowrap">{formatDate(s.date)}</td>
-                    <td><a href={`/penjualan/pencairan/${s.id}`} class="rowlink font-mono text-xs">{s.settle_no}</a>{s.status === "void" ? <span class="ml-2"><Badge tone="muted">Dibatalkan</Badge></span> : null}</td>
+                    <td><a href={`/penjualan/pencairan/${s.id}`} class="rowlink font-mono text-xs">{s.settle_no}</a>{s.status === "void" ? <span class="ml-2"><Badge tone="muted">Void</Badge></span> : null}</td>
                     <td>{s.channel_name}</td>
                     <td>{s.cash_account_name}</td>
                     <td class="right num">{formatAmount(s.orders)}</td>
@@ -267,12 +267,12 @@ const channelName = (key: string) => channels.find((c) => c.channel === key)?.na
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td colspan="6">Total periode (tidak termasuk yang dibatalkan)</td><td class="right"><Money value={data.settlements.fees} /></td><td class="right"><Money value={data.settlements.net} /></td></tr></tfoot>
+              <tfoot><tr><td colspan="6">Period total (excluding void)</td><td class="right"><Money value={data.settlements.fees} /></td><td class="right"><Money value={data.settlements.net} /></td></tr></tfoot>
             </table>
           ) : (
-            <EmptyState title="Belum ada pencairan pada periode ini" description="Saat marketplace atau payment gateway mentransfer dana ke rekening, catat di sini: dana yang masuk bank dan potongannya (komisi, biaya layanan). Piutang kanal berkurang sebesar keduanya." />
+            <EmptyState title="No payouts in this period" description="When a marketplace or payment gateway transfers funds to your account, record it here: the amount that reached the bank and its deductions (commission, service fees). The channel receivable goes down by both." />
           )}
-          <Pagination slot="footer" total={data.settlements.total} pageSize={PAGE_SIZE} noun="pencairan" />
+          <Pagination slot="footer" total={data.settlements.total} pageSize={PAGE_SIZE} noun="payouts" />
         </Section>
       </>
     ) : null

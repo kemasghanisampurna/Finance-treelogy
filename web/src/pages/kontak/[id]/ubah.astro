@@ -16,9 +16,9 @@ if (!canWrite(Astro.locals.me.role) || contact.channel) return Astro.redirect(`/
 const { receivable: _r, payable: _p, channel: _c, created_at: _t, ...initial } = contact;
 ---
 
-<App title={`Ubah ${contact.name}`}>
-  <PageHeader title={`Ubah ${contact.name}`} back={{ href: `/kontak/${id}`, label: contact.name }} />
+<App title={`Edit ${contact.name}`}>
+  <PageHeader title={`Edit ${contact.name}`} back={{ href: `/kontak/${id}`, label: contact.name }} />
   <Section class="max-w-3xl">
-    <RecordForm client:load fields={CONTACT_FIELDS} initial={initial} op="contact.save" fixed={{ id }} submitLabel="Simpan perubahan" success="Kontak diperbarui." href={`/kontak/${id}`} cancelHref={`/kontak/${id}`} />
+    <RecordForm client:load fields={CONTACT_FIELDS} initial={initial} op="contact.save" fixed={{ id }} submitLabel="Save changes" success="Contact updated." href={`/kontak/${id}`} cancelHref={`/kontak/${id}`} />
   </Section>
 </App>

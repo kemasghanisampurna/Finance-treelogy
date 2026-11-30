@@ -36,7 +36,7 @@ type ComboboxProps = {
 
 /** Searchable single-select. The list is filtered on code, label and hint. */
 export function Combobox({
-  options, value, onChange, placeholder = "Pilih…", searchPlaceholder = "Cari…", emptyText = "Tidak ditemukan.",
+  options, value, onChange, placeholder = "Choose…", searchPlaceholder = "Search…", emptyText = "Nothing found.",
   clearable, disabled, invalid, id, className, ...rest
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
@@ -81,7 +81,7 @@ export function Combobox({
         {clearable && selected && !disabled ? (
           <button
             type="button"
-            aria-label="Kosongkan pilihan"
+            aria-label="Clear selection"
             onClick={() => onChange(null)}
             className="absolute top-1/2 right-7 grid size-5 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
           >
@@ -157,9 +157,9 @@ export function AccountSelect({
   return (
     <Combobox
       options={options}
-      placeholder="Pilih akun"
-      searchPlaceholder="Cari kode atau nama akun…"
-      emptyText="Akun tidak ditemukan."
+      placeholder="Choose an account"
+      searchPlaceholder="Search account code or name…"
+      emptyText="No account found."
       {...props}
     />
   );
@@ -182,16 +182,16 @@ export function ContactSelect({
           value: contact.id,
           label: contact.name,
           hint: contact.company || undefined,
-          group: kind === "any" ? undefined : match ? (kind === "customer" ? "Pelanggan" : "Supplier") : "Kontak lainnya",
+          group: kind === "any" ? undefined : match ? (kind === "customer" ? "Customers" : "Vendors") : "Other contacts",
         })),
     [contacts, kind, props.value],
   );
   return (
     <Combobox
       options={options}
-      placeholder="Pilih kontak"
-      searchPlaceholder="Cari nama kontak…"
-      emptyText="Kontak tidak ditemukan. Tambahkan di menu Kontak."
+      placeholder="Choose a contact"
+      searchPlaceholder="Search contact name…"
+      emptyText="No contact found. Add one under Contacts."
       {...props}
     />
   );
@@ -206,16 +206,16 @@ export function ProductSelect({ products, ...props }: SelectProps & { products: 
           value: product.id,
           label: product.name,
           code: product.sku,
-          hint: product.kind === "bundle" ? "Bundel" : product.kind === "service" ? "Jasa" : undefined,
+          hint: product.kind === "bundle" ? "Bundle" : product.kind === "service" ? "Service" : undefined,
         })),
     [products, props.value],
   );
   return (
     <Combobox
       options={options}
-      placeholder="Pilih produk"
-      searchPlaceholder="Cari SKU atau nama produk…"
-      emptyText="Produk tidak ditemukan."
+      placeholder="Choose a product"
+      searchPlaceholder="Search product SKU or name…"
+      emptyText="No product found."
       {...props}
     />
   );

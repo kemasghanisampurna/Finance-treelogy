@@ -11,11 +11,11 @@ if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/produk");
 const rows = (await query<ProductRow[]>(Astro.locals, "reports.inventory", {})).filter((row) => row.kind === "goods" && row.track_inventory && row.is_active);
 ---
 
-<App title="Penyesuaian stok">
+<App title="Stock adjustment">
   <PageHeader
-    title="Penyesuaian stok"
-    description="Samakan stok di pembukuan dengan hasil hitung fisik (stok opname), atau catat stok awal saat mulai memakai sistem."
-    back={{ href: "/produk", label: "Produk" }}
+    title="Stock adjustment"
+    description="Match the stock in the books to a physical count (stock take), or record opening stock when you start using the system."
+    back={{ href: "/produk", label: "Products" }}
   />
   <StockAdjust client:load rows={rows} today={todayISO()} />
 </App>

@@ -18,7 +18,7 @@ export default function TagManager({ tags, writable }: Props) {
   const add = () => {
     const value = name.trim();
     if (!value) return;
-    run(() => write("tag.save", { name: value }), { ...done(`Tag "${value}" dibuat.`), onSuccess: () => { setName(""); void reload(); } });
+    run(() => write("tag.save", { name: value }), { ...done(`Tag "${value}" created.`), onSuccess: () => { setName(""); void reload(); } });
   };
 
   return (
@@ -31,15 +31,15 @@ export default function TagManager({ tags, writable }: Props) {
             add();
           }}
         >
-          <input className="field w-full max-w-xs" value={name} maxLength={60} placeholder="Nama tag, mis. Farm 1" aria-label="Nama tag baru" onChange={(e) => setName(e.target.value)} />
-          <button type="submit" className="btn btn-primary" disabled={pending || !name.trim()}>{pending ? <Spinner /> : null}Tambah tag</button>
+          <input className="field w-full max-w-xs" value={name} maxLength={60} placeholder="Tag name, e.g. Farm 1" aria-label="New tag name" onChange={(e) => setName(e.target.value)} />
+          <button type="submit" className="btn btn-primary" disabled={pending || !name.trim()}>{pending ? <Spinner /> : null}Add tag</button>
         </form>
       ) : null}
       {tags.length === 0 ? (
-        <p className="p-8 text-center text-muted-foreground">Belum ada tag. Tag dipakai untuk memilah transaksi per lokasi atau lini usaha, misalnya Farm 1, Farm 2, Website.</p>
+        <p className="p-8 text-center text-muted-foreground">No tags yet. Tags split transactions by location or business line, for example Farm 1, Farm 2, Website.</p>
       ) : (
         <table className="tbl">
-          <thead><tr><th>Tag</th><th className="right">Transaksi</th><th>Status</th><th><span className="sr-only">Tindakan</span></th></tr></thead>
+          <thead><tr><th>Tag</th><th className="right">Transactions</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {tags.map((tag) => (
               <tr key={tag.id} className={tag.is_active ? undefined : "text-muted-foreground"}>
@@ -49,13 +49,13 @@ export default function TagManager({ tags, writable }: Props) {
                       className="flex gap-1.5"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        run(() => write("tag.save", { id: tag.id, name: draft.trim(), is_active: tag.is_active }), done("Tag diubah."));
+                        run(() => write("tag.save", { id: tag.id, name: draft.trim(), is_active: tag.is_active }), done("Tag updated."));
                         setEditing(null);
                       }}
                     >
-                      <input className="field h-8 w-48" value={draft} maxLength={60} aria-label="Nama tag" autoFocus onChange={(e) => setDraft(e.target.value)} />
-                      <button type="submit" className="btn btn-outline btn-sm" disabled={!draft.trim()}>Simpan</button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(null)}>Batal</button>
+                      <input className="field h-8 w-48" value={draft} maxLength={60} aria-label="Tag name" autoFocus onChange={(e) => setDraft(e.target.value)} />
+                      <button type="submit" className="btn btn-outline btn-sm" disabled={!draft.trim()}>Save</button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(null)}>Cancel</button>
                     </form>
                   ) : (
                     tag.name
@@ -64,22 +64,22 @@ export default function TagManager({ tags, writable }: Props) {
                 <td className="right num">
                   {tag.documents > 0 ? <a className="rowlink" href={`/daftar-lain/transaksi?tag=${tag.id}`}>{tag.documents}</a> : "–"}
                 </td>
-                <td>{tag.is_active ? "Aktif" : "Diarsipkan"}</td>
+                <td>{tag.is_active ? "Active" : "Archived"}</td>
                 <td className="right whitespace-nowrap">
                   {writable && editing !== tag.id ? (
                     <span className="inline-flex gap-1">
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setEditing(tag.id); setDraft(tag.name); }}>Ubah</button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setEditing(tag.id); setDraft(tag.name); }}>Edit</button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
                         disabled={pending}
-                        onClick={() => run(() => write("tag.save", { id: tag.id, name: tag.name, is_active: !tag.is_active }), done(tag.is_active ? "Tag diarsipkan." : "Tag diaktifkan lagi."))}
+                        onClick={() => run(() => write("tag.save", { id: tag.id, name: tag.name, is_active: !tag.is_active }), done(tag.is_active ? "Tag archived." : "Tag restored."))}
                       >
-                        {tag.is_active ? "Arsipkan" : "Aktifkan"}
+                        {tag.is_active ? "Archive" : "Restore"}
                       </button>
                       {tag.documents === 0 ? (
-                        <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => run(() => write("tag.delete", { id: tag.id }), done("Tag dihapus."))}>
-                          Hapus
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => run(() => write("tag.delete", { id: tag.id }), done("Tag deleted."))}>
+                          Delete
                         </button>
                       ) : null}
                     </span>

@@ -52,10 +52,10 @@ describe("journal entries", () => {
 
     await expect(rpc(db, "fin_save_journal", json({
       date: day(-30), lines: [{ account_id: bank, debit: 100 }, { account_id: capital, credit: 90 }],
-    }))).rejects.toThrow(/tidak seimbang/);
+    }))).rejects.toThrow(/not balanced/);
     await expect(rpc(db, "fin_save_journal", json({
       date: day(-30), lines: [{ account_id: bank, debit: 100 }],
-    }))).rejects.toThrow(/minimal dua baris/);
+    }))).rejects.toThrow(/at least two lines/);
   });
 
   it("cannot be unbalanced even by writing the table directly", async () => {
@@ -64,7 +64,7 @@ describe("journal entries", () => {
     await expect(db.query(
       `insert into public.fin_journal_lines (entry_id, line_no, date, account_id, debit)
        values ($1, 99, current_date, $2, 1)`, [entry.id, bank],
-    )).rejects.toThrow(/tidak seimbang/);
+    )).rejects.toThrow(/not balanced/);
     expect(await balance(db, "1-10002")).toBe(50_000_000);
   });
 
@@ -89,7 +89,7 @@ describe("journal entries", () => {
     await rpc(db, "fin_void_journal", id, "salah catat");
     expect(await balance(db, "1-10001")).toBe(0);
     expect(await balance(db, "1-10002")).toBe(50_000_000);
-    await expect(rpc(db, "fin_save_journal", json({ id, date: day(-19), lines: [] }))).rejects.toThrow(/dibatalkan/);
+    await expect(rpc(db, "fin_save_journal", json({ id, date: day(-19), lines: [] }))).rejects.toThrow(/void journal entry cannot be edited/);
   });
 });
 
@@ -150,7 +150,7 @@ describe("sales invoice → payment", () => {
 
     await expect(rpc(db, "fin_save_payment", json({
       direction: "in", date: day(-9), cash_account_id: bank, allocations: [{ document_id: invoice, amount: 500_000 }],
-    }))).rejects.toThrow(/melebihi sisa tagihan/);
+    }))).rejects.toThrow(/exceeds the balance due/);
 
     await rpc(db, "fin_save_payment", json({
       direction: "in", date: day(-9), cash_account_id: bank, allocations: [{ document_id: invoice, amount: 416_000 }],
@@ -161,11 +161,11 @@ describe("sales invoice → payment", () => {
     expect(await balance(db, "1-10002")).toBe(50_716_000);
 
     // A paid invoice cannot be voided or shrunk below what was received.
-    await expect(rpc(db, "fin_void_document", invoice, "")).rejects.toThrow(/sudah memiliki pembayaran/);
+    await expect(rpc(db, "fin_void_document", invoice, "")).rejects.toThrow(/already has payments/);
     await expect(rpc(db, "fin_save_document", json({
       id: invoice, doc_type: "sales_invoice", date: day(-15), contact_id: customer,
       lines: [{ account_id: await accountId(db, "4-40000"), qty: 1, unit_price: 100_000 }],
-    }))).rejects.toThrow(/lebih kecil dari pembayaran/);
+    }))).rejects.toThrow(/less than the payments/);
 
     await rpc(db, "fin_void_payment", first, "transfer dobel");
     d = await doc(invoice);
@@ -224,7 +224,7 @@ describe("purchases, expenses and cash", () => {
 
     await expect(rpc(db, "fin_save_document", json({
       doc_type: "expense", date: day(-8), lines: [{ account_id: rent, qty: 1, unit_price: 1 }],
-    }))).rejects.toThrow(/memerlukan penerima/);
+    }))).rejects.toThrow(/needs a beneficiary/);
     const landlord = await contact("Pak Hadi", "is_supplier");
     const later = await rpc<string>(db, "fin_save_document", json({
       doc_type: "expense", date: day(-8), contact_id: landlord,
@@ -253,11 +253,11 @@ describe("purchases, expenses and cash", () => {
 
     await expect(rpc(db, "fin_save_document", json({
       doc_type: "transfer", date: day(-7), cash_account_id: bank, to_account_id: bank, amount: 1,
-    }))).rejects.toThrow(/berbeda dari akun asal/);
+    }))).rejects.toThrow(/different from the source account/);
     await expect(rpc(db, "fin_save_document", json({
       doc_type: "spend_money", date: day(-7), cash_account_id: rent,
       lines: [{ account_id: rent, qty: 1, unit_price: 1 }],
-    }))).rejects.toThrow(/Kas & Bank/);
+    }))).rejects.toThrow(/Cash & bank/);
   });
 });
 
@@ -267,17 +267,17 @@ describe("period lock", () => {
     const capital = await accountId(db, "3-30000");
     await rpc(db, "fin_set_lock_date", day(-25));
     const line = [{ account_id: bank, debit: 1 }, { account_id: capital, credit: 1 }];
-    await expect(rpc(db, "fin_save_journal", json({ date: day(-25), lines: line }))).rejects.toThrow(/sudah ditutup/);
-    await expect(rpc(db, "fin_save_journal", json({ date: day(-40), lines: line }))).rejects.toThrow(/sudah ditutup/);
+    await expect(rpc(db, "fin_save_journal", json({ date: day(-25), lines: line }))).rejects.toThrow(/is locked/);
+    await expect(rpc(db, "fin_save_journal", json({ date: day(-40), lines: line }))).rejects.toThrow(/is locked/);
 
     const locked = await one<{ id: string }>(db,
       "select id from public.fin_journal_entries where source = 'manual' and date <= $1 and status = 'posted' limit 1", [day(-25)]);
-    await expect(rpc(db, "fin_save_journal", json({ id: locked.id, date: day(-1), lines: line }))).rejects.toThrow(/sudah ditutup/);
-    await expect(rpc(db, "fin_void_journal", locked.id, "")).rejects.toThrow(/sudah ditutup/);
+    await expect(rpc(db, "fin_save_journal", json({ id: locked.id, date: day(-1), lines: line }))).rejects.toThrow(/is locked/);
+    await expect(rpc(db, "fin_void_journal", locked.id, "")).rejects.toThrow(/is locked/);
 
     const ok = await rpc<string>(db, "fin_save_journal", json({ date: day(-24), lines: line }));
     await rpc(db, "fin_void_journal", ok, "");
-    await expect(rpc(db, "fin_set_lock_date", day(1))).rejects.toThrow(/sebelum hari ini/);
+    await expect(rpc(db, "fin_set_lock_date", day(1))).rejects.toThrow(/before today/);
     await rpc(db, "fin_set_lock_date", null);
   });
 });
@@ -333,7 +333,7 @@ describe("opening balances, stock and fixed assets", () => {
     const register = await one<{ book_value: string; months_done: string }>(db,
       "select book_value, months_done from public.fin_fixed_asset_register() where id = $1", [asset]);
     expect(Number(register.book_value)).toBe(6_000_000);
-    await expect(rpc(db, "fin_delete_fixed_asset", asset)).rejects.toThrow(/sudah memiliki penyusutan/);
+    await expect(rpc(db, "fin_delete_fixed_asset", asset)).rejects.toThrow(/already has depreciation/);
     await rpc(db, "fin_void_depreciation", startMonth);
     expect(await balance(db, "6-60300")).toBe(0);
     expect(await rpc<{ assets: number }>(db, "fin_run_depreciation", startMonth)).toMatchObject({ assets: 1 });
@@ -367,13 +367,13 @@ describe("bank reconciliation", () => {
     const ids = ws.lines.map((l) => l.id);
     await expect(rpc(db, "fin_save_reconciliation", json({
       account_id: cash, statement_date: day(-1), statement_balance: 400_000, line_ids: ids,
-    }))).rejects.toThrow(/Belum cocok/);
+    }))).rejects.toThrow(/Not matched yet/);
     const id = await rpc<string>(db, "fin_save_reconciliation", json({
       account_id: cash, statement_date: day(-1), statement_balance: 500_000, line_ids: ids,
     }));
     // A reconciled transaction is frozen until the reconciliation is undone.
     const transfer = await one<{ id: string }>(db, "select id from public.fin_documents where doc_type = 'transfer'");
-    await expect(rpc(db, "fin_void_document", transfer.id, "")).rejects.toThrow(/sudah direkonsiliasi/);
+    await expect(rpc(db, "fin_void_document", transfer.id, "")).rejects.toThrow(/has been reconciled/);
     await rpc(db, "fin_delete_reconciliation", id);
     await rpc(db, "fin_void_document", transfer.id, "uji");
     expect(await balance(db, "1-10001")).toBe(0);

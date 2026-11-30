@@ -14,11 +14,11 @@ const { channels, accounts } = await batch<{ channels: Channel[]; accounts: Acco
 });
 ---
 
-<App title="Catat pencairan">
+<App title="Record payout">
   <PageHeader
-    title="Catat pencairan dana"
-    description="Dana penjualan yang ditransfer marketplace atau payment gateway ke rekening, atau pelunasan penjualan manual."
-    back={{ href: "/penjualan?tab=pencairan", label: "Pencairan" }}
+    title="Record payout"
+    description="Sales funds transferred to your bank account by a marketplace or payment gateway, or payment of manual sales."
+    back={{ href: "/penjualan?tab=pencairan", label: "Payouts" }}
   />
   <SettlementForm client:load channels={channels.filter((c) => c.earns_revenue)} accounts={accounts} today={todayISO()} defaultChannel={Astro.url.searchParams.get("kanal") ?? undefined} />
 </App>

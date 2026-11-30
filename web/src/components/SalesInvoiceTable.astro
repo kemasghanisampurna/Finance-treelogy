@@ -39,14 +39,14 @@ const href = (row: SalesRow) => {
 <table class="tbl">
   <thead>
     <tr>
-      <th>Tanggal</th>
-      <th>Nomor</th>
-      <th>Pelanggan</th>
-      <th>Jatuh tempo</th>
+      <th>Date</th>
+      <th>Number</th>
+      <th>Customer</th>
+      <th>Due date</th>
       <th>Status</th>
-      <th class="right">Sisa tagihan</th>
+      <th class="right">Balance due</th>
       <th class="right">Total</th>
-      <th>Tag</th>
+      <th>Tags</th>
     </tr>
   </thead>
   <tbody>
@@ -55,7 +55,7 @@ const href = (row: SalesRow) => {
         <tr class={row.status === "void" ? "text-muted-foreground" : undefined}>
           <td class="whitespace-nowrap align-top">{formatDate(row.date)}</td>
           <td class="align-top">
-            <a href={href(row)} class="rowlink font-medium">{row.kind === "invoice" ? `Faktur ${row.number}` : `Pesanan ${row.number}`}</a>
+            <a href={href(row)} class="rowlink font-medium">{row.kind === "invoice" ? `Invoice ${row.number}` : `Order ${row.number}`}</a>
             {row.ref ? <span class="block max-w-56 truncate text-xs text-muted-foreground">{row.ref}</span> : null}
           </td>
           <td class="max-w-56 truncate align-top">{row.customer ?? "–"}</td>

@@ -42,7 +42,7 @@ pub struct Config {
 
 /// A missing or malformed environment variable.
 #[derive(Debug, thiserror::Error)]
-#[error("konfigurasi tidak lengkap: {0}")]
+#[error("incomplete configuration: {0}")]
 pub struct ConfigError(String);
 
 /// Reads an environment variable that must be present and non-empty.
@@ -59,7 +59,7 @@ pub struct ConfigError(String);
 ///
 /// Returns [`ConfigError`] when the variable is unset or blank.
 fn required(key: &str) -> Result<String, ConfigError> {
-    optional(key).ok_or_else(|| ConfigError(format!("{key} belum diisi (lihat backend/.env.example)")))
+    optional(key).ok_or_else(|| ConfigError(format!("{key} is not set (see backend/.env.example)")))
 }
 
 /// Reads an environment variable that may be absent.
@@ -95,9 +95,7 @@ fn optional(key: &str) -> Option<String> {
 fn number<T: FromStr>(key: &str, default: T) -> Result<T, ConfigError> {
     match optional(key) {
         None => Ok(default),
-        Some(raw) => raw
-            .parse()
-            .map_err(|_| ConfigError(format!("{key} harus berupa angka"))),
+        Some(raw) => raw.parse().map_err(|_| ConfigError(format!("{key} must be a number"))),
     }
 }
 

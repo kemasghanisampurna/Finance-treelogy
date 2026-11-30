@@ -10,11 +10,11 @@ import App from "@/layouts/App.astro";
 const tags = (await query<Tag[] | null>(Astro.locals, "tags.list")) ?? [];
 ---
 
-<App title="Tag">
+<App title="Tags">
   <PageHeader
-    title="Tag"
-    description="Pasang tag di halaman transaksi (faktur, biaya, kas & bank). Tag tidak mengubah jurnal, jadi boleh diubah kapan saja. Lihat hasilnya di Laporan → Laba rugi per tag."
-    back={{ href: "/daftar-lain", label: "Daftar lain" }}
+    title="Tags"
+    description="Add tags on transaction pages (invoices, expenses, cash & bank). Tags don't change the journal, so they can be changed at any time. See the results in Reports → Profit & loss by tag."
+    back={{ href: "/daftar-lain", label: "Other lists" }}
   />
   <Section flush><TagManager client:load tags={tags} writable={canWrite(Astro.locals.me.role)} /></Section>
 </App>

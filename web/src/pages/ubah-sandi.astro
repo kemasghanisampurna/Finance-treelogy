@@ -9,15 +9,15 @@ const profile = (await (await backend(Astro.locals.cookie, "/api/auth/session"))
 const forced = Boolean(profile.member?.must_change_password);
 ---
 
-<Auth title="Ubah kata sandi">
+<Auth title="Change password">
   <div class="space-y-6">
     <div class="space-y-1.5">
-      <h1 class="text-2xl font-semibold tracking-tight">{forced ? "Buat kata sandi Anda" : "Ubah kata sandi"}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">{forced ? "Create your password" : "Change password"}</h1>
       <p class="text-muted-foreground">
         {
           forced
-            ? "Kata sandi sementara dari admin hanya untuk masuk pertama kali. Ganti dengan kata sandi pribadi sebelum melanjutkan."
-            : "Kata sandi baru berlaku untuk masuk berikutnya."
+            ? "The temporary password from your admin is only for your first sign-in. Replace it with your own password before continuing."
+            : "The new password applies from your next sign-in."
         }
       </p>
     </div>

@@ -28,7 +28,7 @@ export function useAction() {
       try {
         result = await action();
       } catch {
-        result = { ok: false, error: "Tidak dapat terhubung ke server. Coba lagi." };
+        result = { ok: false, error: "Could not reach the server. Please try again." };
       }
       if (result.ok) {
         if (options.success) toast.success(options.success);
@@ -48,7 +48,7 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2Icon className={`animate-spin ${className ?? ""}`} aria-hidden />;
 }
 
-export function FormError({ message, title = "Belum bisa disimpan" }: { message: string | null | undefined; title?: string }) {
+export function FormError({ message, title = "Could not save yet" }: { message: string | null | undefined; title?: string }) {
   if (!message) return null;
   return (
     <Alert variant="destructive" role="alert">
@@ -63,7 +63,7 @@ export function FormError({ message, title = "Belum bisa disimpan" }: { message:
  * (void, delete). `withReason` adds a note that ends up in the audit trail.
  */
 export function ConfirmAction({
-  children, title, description, confirmLabel = "Ya, lanjutkan", destructive = true, withReason, success, action, onDone,
+  children, title, description, confirmLabel = "Yes, continue", destructive = true, withReason, success, action, onDone,
 }: {
   children: React.ReactNode;
   title: string;
@@ -102,20 +102,20 @@ export function ConfirmAction({
         </AlertDialogHeader>
         {withReason ? (
           <div className="space-y-1.5">
-            <Label htmlFor="confirm-reason">Alasan (tercatat di log aktivitas)</Label>
+            <Label htmlFor="confirm-reason">Reason (recorded in the activity log)</Label>
             <Textarea
               id="confirm-reason"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               rows={2}
               maxLength={300}
-              placeholder="Contoh: salah input nominal"
+              placeholder="E.g. wrong amount entered"
             />
           </div>
         ) : null}
-        <FormError message={error} title="Tidak berhasil" />
+        <FormError message={error} title="Did not succeed" />
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
             disabled={pending}
@@ -154,7 +154,7 @@ function csvCell(value: unknown): string {
 
 /** Downloads the rows already on the page as a CSV that Excel opens correctly. */
 export function ExportCsvButton({
-  filename, columns, rows, label = "Ekspor CSV",
+  filename, columns, rows, label = "Export CSV",
 }: {
   filename: string;
   columns: { key: string; label: string }[];

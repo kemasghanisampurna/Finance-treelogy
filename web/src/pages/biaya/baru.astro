@@ -10,7 +10,7 @@ if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/biaya");
 const options = await formOptions(Astro.locals);
 ---
 
-<App title="Biaya baru">
-  <PageHeader title="Biaya baru" back={{ href: "/biaya", label: "Biaya" }} />
+<App title="New expense">
+  <PageHeader title="New expense" back={{ href: "/biaya", label: "Expenses" }} />
   <DocumentForm client:load type="expense" {...options} today={todayISO()} />
 </App>

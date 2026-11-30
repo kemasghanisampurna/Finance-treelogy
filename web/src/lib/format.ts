@@ -1,5 +1,6 @@
 /**
- * Money, numbers and dates the way an Indonesian finance team reads them.
+ * Money and numbers the way an Indonesian finance team reads them (Rupiah,
+ * Indonesian separators); dates in English, day first.
  * Everything is pure and safe to import from Server and Client Components.
  */
 
@@ -8,7 +9,7 @@ export const TIME_ZONE = "Asia/Jakarta";
 const rupiahWhole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const rupiahCents = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const quantity = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 4 });
-const compact = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 export function toNumber(value: unknown): number {
   // `|| 0` also folds negative zero, which would otherwise print as "-0".
@@ -36,7 +37,7 @@ export function formatRupiah(value: unknown, options: { parens?: boolean } = {})
   return `Rp ${formatAmount(n)}`;
 }
 
-/** "Rp 1,2 jt" for chart axes and tight cards. */
+/** "Rp 1.2M" for chart axes and tight cards. */
 export function formatRupiahCompact(value: unknown): string {
   const n = toNumber(value);
   return `${n < 0 ? "-" : ""}Rp ${compact.format(Math.abs(n))}`;
@@ -134,18 +135,21 @@ export function daysBetween(fromISO: string, toISO: string): number {
   return Math.round((utc(toISO).getTime() - utc(fromISO).getTime()) / 86_400_000);
 }
 
-const dateLong = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const dateShort = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
-const monthYear = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" });
-const monthShort = new Intl.DateTimeFormat("id-ID", { month: "short", year: "2-digit", timeZone: "UTC" });
-const dateTime = new Intl.DateTimeFormat("id-ID", {
+const dateLong = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dateShort = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+const monthYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthShort = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+const dateTime = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE,
 });
+
+/** Newer ICU abbreviates September as "Sept" in en-GB; keep every short month three letters. */
+const sep = (text: string) => text.replace("Sept", "Sep");
 
 /** "27 Nov 2026" from a YYYY-MM-DD date. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "–";
-  return dateLong.format(utc(value));
+  return sep(dateLong.format(utc(value)));
 }
 
 /** "27/11/2026" */
@@ -159,13 +163,13 @@ export function formatMonth(value: string): string {
 }
 
 export function formatMonthShort(value: string): string {
-  return monthShort.format(utc(value));
+  return sep(monthShort.format(utc(value)));
 }
 
-/** "27 Nov 2026 15.02" from a timestamp, shown in Jakarta time. */
+/** "27 Nov 2026, 15:02" from a timestamp, shown in Jakarta time. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "–";
-  return dateTime.format(new Date(value));
+  return sep(dateTime.format(new Date(value)));
 }
 
 /* ------------------------------------------------------------ date ranges */
@@ -173,12 +177,12 @@ export function formatDateTime(value: string | null | undefined): string {
 export type DateRange = { from: string; to: string };
 
 export const RANGE_PRESETS = [
-  { key: "bulan-ini", label: "Bulan ini" },
-  { key: "bulan-lalu", label: "Bulan lalu" },
-  { key: "30-hari", label: "30 hari terakhir" },
-  { key: "kuartal-ini", label: "Kuartal ini" },
-  { key: "tahun-ini", label: "Tahun ini" },
-  { key: "tahun-lalu", label: "Tahun lalu" },
+  { key: "bulan-ini", label: "This month" },
+  { key: "bulan-lalu", label: "Last month" },
+  { key: "30-hari", label: "Last 30 days" },
+  { key: "kuartal-ini", label: "This quarter" },
+  { key: "tahun-ini", label: "This year" },
+  { key: "tahun-lalu", label: "Last year" },
 ] as const;
 
 export type RangePresetKey = (typeof RANGE_PRESETS)[number]["key"];

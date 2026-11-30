@@ -1,7 +1,7 @@
-//! One error type for every handler, rendered as `{ "error": "<pesan>" }`.
+//! One error type for every handler, rendered as `{ "error": "<message>" }`.
 //!
 //! The database functions already phrase their errors for the person at the
-//! keyboard (in Indonesian), so those are passed through. Anything else is
+//! keyboard (in English), so those are passed through. Anything else is
 //! logged in full and answered with a generic message.
 
 use std::borrow::Cow;
@@ -17,7 +17,7 @@ use serde_json::json;
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     /// No valid session: the caller must sign in (again).
-    #[error("Sesi Anda berakhir. Silakan masuk kembali.")]
+    #[error("Your session has expired. Please sign in again.")]
     Unauthorized,
 
     /// Signed in, but not allowed to do this.
@@ -29,7 +29,7 @@ pub enum AppError {
     BadRequest(String),
 
     /// No operation or route with that name.
-    #[error("Operasi \"{0}\" tidak dikenal.")]
+    #[error("Unknown operation \"{0}\".")]
     UnknownOperation(String),
 
     /// A rule enforced by the database (unbalanced journal, closed period, …).
@@ -37,15 +37,15 @@ pub enum AppError {
     Rule(String),
 
     /// Supabase Auth could not be reached or answered unexpectedly.
-    #[error("Layanan masuk sedang tidak dapat dihubungi. Coba lagi sebentar.")]
+    #[error("The sign-in service cannot be reached right now. Try again in a moment.")]
     AuthUpstream,
 
     /// A bug or an unexpected database error; details are in the log.
-    #[error("Terjadi kesalahan pada server. Coba lagi.")]
+    #[error("Something went wrong on the server. Try again.")]
     Internal,
 
     /// The database could not be reached or the pool is exhausted.
-    #[error("Database sedang sibuk atau tidak dapat dihubungi. Coba lagi sebentar.")]
+    #[error("The database is busy or cannot be reached. Try again in a moment.")]
     Unavailable,
 }
 
@@ -82,19 +82,20 @@ impl AppError {
             // RAISE EXCEPTION without a code: a business rule, worded for the user.
             "P0001" => Self::Rule(message),
             // insufficient_privilege: raised by the role checks, or by RLS/grants.
-            "42501" if message.starts_with("Akses ditolak") => Self::Forbidden(message),
-            "42501" => Self::Forbidden("Akses ditolak.".to_owned()),
+            // (The Indonesian prefixes cover a database not yet migrated to English messages.)
+            "42501" if message.starts_with("Access denied") || message.starts_with("Akses ditolak") => {
+                Self::Forbidden(message)
+            }
+            "42501" => Self::Forbidden("Access denied.".to_owned()),
             // The balanced-journal trigger raises a check violation with a readable message.
-            "23514" if message.starts_with("Jurnal") => Self::Rule(message),
-            "23505" => Self::Rule("Data dengan kode atau nomor yang sama sudah ada.".to_owned()),
-            "23503" => Self::Rule("Data ini masih dipakai oleh data lain.".to_owned()),
+            "23514" if message.starts_with("Journal") || message.starts_with("Jurnal") => Self::Rule(message),
+            "23505" => Self::Rule("A record with the same code or number already exists.".to_owned()),
+            "23503" => Self::Rule("This record is still used by other records.".to_owned()),
             "57014" => {
-                Self::Rule("Proses terlalu lama dan dihentikan. Coba lagi dengan rentang yang lebih kecil.".to_owned())
+                Self::Rule("The request took too long and was stopped. Try again with a smaller range.".to_owned())
             }
             // Class 22: a malformed date, number or identifier among the arguments.
-            _ if code.starts_with("22") => {
-                Self::BadRequest("Isian tidak valid. Periksa kembali tanggal dan angka.".to_owned())
-            }
+            _ if code.starts_with("22") => Self::BadRequest("Invalid input. Check the dates and numbers.".to_owned()),
             _ => {
                 tracing::error!(%code, %message, "database error");
                 Self::Internal
@@ -135,9 +136,9 @@ mod tests {
     /// A rule raised by a database function reaches the user word for word, as a 422.
     #[test]
     fn business_rules_pass_through() {
-        let error = AppError::from_sqlstate("P0001", "Periode sampai 31/10/2026 sudah ditutup.".to_owned());
+        let error = AppError::from_sqlstate("P0001", "The period up to 31/10/2026 is locked.".to_owned());
         assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(error.to_string(), "Periode sampai 31/10/2026 sudah ditutup.");
+        assert_eq!(error.to_string(), "The period up to 31/10/2026 is locked.");
     }
 
     /// A raw permission error from Postgres must not leak object names.
@@ -145,8 +146,11 @@ mod tests {
     fn raw_permission_errors_are_generalised() {
         let error = AppError::from_sqlstate("42501", "permission denied for table orders".to_owned());
         assert_eq!(error.status(), StatusCode::FORBIDDEN);
-        assert_eq!(error.to_string(), "Akses ditolak.");
-        let worded = AppError::from_sqlstate("42501", "Akses ditolak: peran \"viewer\" tidak diizinkan.".to_owned());
+        assert_eq!(error.to_string(), "Access denied.");
+        let worded = AppError::from_sqlstate(
+            "42501",
+            "Access denied: the \"viewer\" role is not allowed to do this.".to_owned(),
+        );
         assert!(worded.to_string().contains("viewer"));
     }
 

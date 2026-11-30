@@ -9,11 +9,11 @@ import App from "@/layouts/App.astro";
 const writable = canWrite(Astro.locals.me.role);
 ---
 
-<App title="Biaya">
-  <PageHeader title="Biaya" description="Pengeluaran operasional: iklan, gaji, sewa, langganan, ongkos kirim, dan lainnya.">
-    {writable ? <a slot="actions" href="/biaya/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Catat biaya</a> : null}
+<App title="Expenses">
+  <PageHeader title="Expenses" description="Operating expenses: ads, salaries, rent, subscriptions, shipping and more.">
+    {writable ? <a slot="actions" href="/biaya/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Record expense</a> : null}
   </PageHeader>
-  <DocumentList types={["expense"]} showCategory variant="expense" contactLabel="Penerima" noun="biaya" emptyTitle="Belum ada biaya tercatat" emptyDescription="Catat setiap pengeluaran operasional beserta akun bebannya. Yang langsung dibayar memotong kas/bank; yang dibayar nanti menjadi hutang.">
-    {writable ? <a slot="empty-action" href="/biaya/baru" class="btn btn-primary">Catat biaya</a> : null}
+  <DocumentList types={["expense"]} showCategory variant="expense" contactLabel="Beneficiary" noun="expenses" emptyTitle="No expenses recorded yet" emptyDescription="Record every operating expense with its expense account. Expenses paid right away reduce cash/bank; those paid later become payables.">
+    {writable ? <a slot="empty-action" href="/biaya/baru" class="btn btn-primary">Record expense</a> : null}
   </DocumentList>
 </App>

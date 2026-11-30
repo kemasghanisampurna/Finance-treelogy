@@ -21,7 +21,7 @@ interface Props {
   /** Jurnal's expense list has no due-date column. */
   showDue?: boolean;
 }
-const { rows, contactLabel = "Kontak", mode = "receivable", showType = false, showCategory = false } = Astro.props;
+const { rows, contactLabel = "Contact", mode = "receivable", showType = false, showCategory = false } = Astro.props;
 const showDue = Astro.props.showDue ?? true;
 const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ?? 0) > 0);
 ---
@@ -29,16 +29,16 @@ const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ??
 <table class="tbl">
   <thead>
     <tr>
-      <th>Tanggal</th>
-      <th>Nomor</th>
-      {showType ? <th>Jenis</th> : null}
-      {showCategory ? <th>Kategori</th> : null}
+      <th>Date</th>
+      <th>Number</th>
+      {showType ? <th>Type</th> : null}
+      {showCategory ? <th>Category</th> : null}
       <th>{contactLabel}</th>
-      {mode === "receivable" ? (showDue ? <th>Jatuh tempo</th> : null) : <th>Akun</th>}
+      {mode === "receivable" ? (showDue ? <th>Due date</th> : null) : <th>Account</th>}
       <th>Status</th>
-      {mode === "receivable" ? <th class="right">Sisa tagihan</th> : null}
+      {mode === "receivable" ? <th class="right">Balance due</th> : null}
       <th class="right">Total</th>
-      {showTags ? <th>Tag</th> : null}
+      {showTags ? <th>Tags</th> : null}
     </tr>
   </thead>
   <tbody>

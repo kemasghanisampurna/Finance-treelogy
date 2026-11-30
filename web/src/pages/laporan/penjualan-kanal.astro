@@ -14,16 +14,16 @@ const sum = (key: keyof Row) => rows.reduce((s, r) => s + Number(r[key]), 0);
 const margin = (r: { gross: number; cogs: number; tax: number }) => (r.gross - r.tax === 0 ? null : ((r.gross - r.tax - r.cogs) / (r.gross - r.tax)) * 100);
 ---
 
-<App title="Penjualan per kanal">
+<App title="Sales by channel">
   <Report
-    title="Penjualan per Kanal"
+    title="Sales by channel"
     period={describeRange(range)}
-    description="Penjualan dihitung dari harga jual setelah diskon penjual. Potongan adalah yang tercatat pada pencairan di periode ini, sehingga bisa berasal dari penjualan periode sebelumnya."
-    csv={{ columns: [{ key: "name", label: "Kanal" }, { key: "orders", label: "Pesanan" }, { key: "gross", label: "Penjualan" }, { key: "shipping", label: "Termasuk ongkir" }, { key: "tax", label: "PPN" }, { key: "cogs", label: "HPP" }, { key: "fees", label: "Potongan kanal" }, { key: "open_receivable", label: "Belum dicairkan" }], rows }}
+    description="Sales are counted at the selling price after seller discounts. Channel fees are those recorded on payouts in this period, so they can come from sales in earlier periods."
+    csv={{ columns: [{ key: "name", label: "Channel" }, { key: "orders", label: "Orders" }, { key: "gross", label: "Sales" }, { key: "shipping", label: "Incl. shipping" }, { key: "tax", label: "VAT" }, { key: "cogs", label: "COGS" }, { key: "fees", label: "Channel fees" }, { key: "open_receivable", label: "Not yet paid out" }], rows }}
   >
     <Filters slot="controls" range={range} />
     <table class="tbl tbl-tight">
-      <thead><tr><th>Kanal</th><th class="right">Pesanan</th><th class="right">Penjualan</th><th class="right">HPP</th><th class="right">Laba kotor</th><th class="right">Margin</th><th class="right">Potongan kanal</th><th class="right">Belum dicairkan</th></tr></thead>
+      <thead><tr><th>Channel</th><th class="right">Orders</th><th class="right">Sales</th><th class="right">COGS</th><th class="right">Gross profit</th><th class="right">Margin</th><th class="right">Channel fees</th><th class="right">Not yet paid out</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr>

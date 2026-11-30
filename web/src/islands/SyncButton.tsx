@@ -27,7 +27,7 @@ export default function SyncButton({ label }: { label?: string }) {
           return;
         }
         if (result.data.busy) {
-          toast.info("Sinkronisasi sedang berjalan dari sesi lain. Coba lagi sebentar.");
+          toast.info("A sync is already running from another session. Try again in a moment.");
           return;
         }
         totals.posted += result.data.posted;
@@ -39,8 +39,8 @@ export default function SyncButton({ label }: { label?: string }) {
       const changed = totals.posted + totals.updated + totals.reversed;
       toast.success(
         changed === 0
-          ? "Penjualan omnichannel sudah sinkron."
-          : `Sinkron selesai: ${formatAmount(totals.posted)} dibukukan, ${formatAmount(totals.updated)} diperbarui, ${formatAmount(totals.reversed)} dibatalkan.`,
+          ? "Omnichannel sales are up to date."
+          : `Sync complete: ${formatAmount(totals.posted)} posted, ${formatAmount(totals.updated)} updated, ${formatAmount(totals.reversed)} reversed.`,
       );
       if (changed > 0) await reload();
     } finally {
@@ -51,9 +51,9 @@ export default function SyncButton({ label }: { label?: string }) {
 
   const text = running
     ? remaining && remaining > 0
-      ? `Menyinkronkan… sisa ${formatAmount(remaining)}`
-      : "Menyinkronkan…"
-    : (label ?? "Sinkronkan penjualan omnichannel");
+      ? `Syncing… ${formatAmount(remaining)} left`
+      : "Syncing…"
+    : (label ?? "Sync omnichannel sales");
 
   return (
     <button

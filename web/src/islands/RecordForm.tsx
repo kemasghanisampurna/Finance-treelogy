@@ -71,7 +71,7 @@ function defaults(fields: Field[], initial: Values | undefined): Values {
  * message when it refuses, and refreshes or moves on when it accepts.
  * Used for every simple record (contact, account, tax, asset, user, settings).
  */
-export default function RecordForm({ fields, initial, op, fixed, submitLabel = "Simpan", success, href, cancelHref, accounts = [], dialog }: Props) {
+export default function RecordForm({ fields, initial, op, fixed, submitLabel = "Save", success, href, cancelHref, accounts = [], dialog }: Props) {
   const [values, setValues] = useState<Values>(() => defaults(fields, initial));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +84,7 @@ export default function RecordForm({ fields, initial, op, fixed, submitLabel = "
     event.preventDefault();
     setError(null);
     const missing = visible.find((field) => field.required && (values[field.name] === "" || values[field.name] === null));
-    if (missing) return setError(`${missing.label} wajib diisi.`);
+    if (missing) return setError(`${missing.label} is required.`);
 
     const args: Record<string, unknown> = { ...fixed };
     for (const field of visible) {
@@ -135,7 +135,7 @@ export default function RecordForm({ fields, initial, op, fixed, submitLabel = "
                       ))}
                     </select>
                   ) : type === "account" ? (
-                    <AccountSelect id={id} accounts={accounts} categories={field.categories} value={(value as string | null) ?? null} onChange={(v) => set(field.name, v)} clearable={!field.required} placeholder={field.placeholder ?? "Pilih akun"} />
+                    <AccountSelect id={id} accounts={accounts} categories={field.categories} value={(value as string | null) ?? null} onChange={(v) => set(field.name, v)} clearable={!field.required} placeholder={field.placeholder ?? "Choose an account"} />
                   ) : (
                     <Input
                       id={id}
@@ -157,12 +157,12 @@ export default function RecordForm({ fields, initial, op, fixed, submitLabel = "
       <FormError message={error} />
       {dialog ? (
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>Batal</Button>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
           <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}{submitLabel}</Button>
         </DialogFooter>
       ) : (
         <div className="flex flex-wrap justify-end gap-2">
-          {cancelHref ? <a href={cancelHref} className="btn btn-outline">Batal</a> : null}
+          {cancelHref ? <a href={cancelHref} className="btn btn-outline">Cancel</a> : null}
           <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}{submitLabel}</Button>
         </div>
       )}

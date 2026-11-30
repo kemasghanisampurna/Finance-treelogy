@@ -37,20 +37,20 @@ const sign = ledger.account?.normal_balance === "credit" ? -1 : 1;
       <table class="tbl tbl-tight">
         <thead>
           <tr>
-            <th>Tanggal</th><th>Jurnal</th><th>Keterangan</th><th>Kontak</th>
-            <th class="right">{cash ? "Masuk" : "Debit"}</th><th class="right">{cash ? "Keluar" : "Kredit"}</th><th class="right">Saldo</th>
+            <th>Date</th><th>Journal</th><th>Description</th><th>Contact</th>
+            <th class="right">{cash ? "Money in" : "Debit"}</th><th class="right">{cash ? "Money out" : "Credit"}</th><th class="right">Balance</th>
           </tr>
         </thead>
         <tbody>
           <tr class="text-muted-foreground">
-            <td colspan="6">Saldo awal periode</td>
+            <td colspan="6">Opening balance</td>
             <td class="right"><Money value={ledger.opening * sign} parens /></td>
           </tr>
           {ledger.rows.map((row) => (
             <tr>
               <td class="whitespace-nowrap">{formatDate(row.date)}</td>
               <td class="whitespace-nowrap"><a href={`/jurnal/${row.entry_id}`} class="rowlink font-mono text-xs">{row.entry_no}</a></td>
-              <td class="max-w-md truncate" title={row.memo}>{row.memo || row.description}<span class="ml-2 text-xs text-muted-foreground">{JOURNAL_SOURCE[row.source] ?? ""}{row.reconciliation_id ? " · direkonsiliasi" : ""}</span></td>
+              <td class="max-w-md truncate" title={row.memo}>{row.memo || row.description}<span class="ml-2 text-xs text-muted-foreground">{JOURNAL_SOURCE[row.source] ?? ""}{row.reconciliation_id ? " · reconciled" : ""}</span></td>
               <td class="max-w-40 truncate">{row.contact_name ?? "–"}</td>
               <td class="right"><Money value={row.debit} dash /></td>
               <td class="right"><Money value={row.credit} dash /></td>
@@ -60,7 +60,7 @@ const sign = ledger.account?.normal_balance === "credit" ? -1 : 1;
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="4">Mutasi periode dan saldo akhir</td>
+            <td colspan="4">Period movement and closing balance</td>
             <td class="right"><Money value={ledger.debit} /></td>
             <td class="right"><Money value={ledger.credit} /></td>
             <td class="right"><Money value={ledger.closing * sign} parens /></td>
@@ -69,7 +69,7 @@ const sign = ledger.account?.normal_balance === "credit" ? -1 : 1;
       </table>
     </div>
   ) : (
-    <EmptyState title="Belum ada transaksi pada periode ini" description="Ubah periode untuk melihat transaksi lain." />
+    <EmptyState title="No transactions in this period" description="Change the period to see other transactions." />
   )
 }
-<Pagination total={ledger.count} pageSize={pageSize} noun="transaksi" />
+<Pagination total={ledger.count} pageSize={pageSize} noun="transactions" />

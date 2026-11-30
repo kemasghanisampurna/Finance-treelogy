@@ -42,33 +42,33 @@ const hasTax = doc.tax_total > 0;
 
 const details = [
   ...(meta.contactLabel ? [{ label: meta.contactLabel, value: doc.contact_name }] : []),
-  { label: "Tanggal transaksi", value: formatDate(doc.date) },
-  ...(doc.due_date ? [{ label: "Jatuh tempo", value: formatDate(doc.due_date) }] : []),
-  ...(doc.cash_account_name ? [{ label: isTransfer ? "Dari akun" : doc.doc_type === "receive_money" ? "Disetor ke" : "Dibayar dari", value: doc.cash_account_name }] : []),
-  ...(doc.to_account_name ? [{ label: "Ke akun", value: doc.to_account_name }] : []),
-  { label: "No. referensi", value: doc.reference },
-  { label: "Dibuat", value: `${formatDateTime(doc.created_at)}${doc.created_by_name ? ` oleh ${doc.created_by_name}` : ""}` },
+  { label: "Transaction date", value: formatDate(doc.date) },
+  ...(doc.due_date ? [{ label: "Due date", value: formatDate(doc.due_date) }] : []),
+  ...(doc.cash_account_name ? [{ label: isTransfer ? "From account" : doc.doc_type === "receive_money" ? "Deposit to" : "Paid from", value: doc.cash_account_name }] : []),
+  ...(doc.to_account_name ? [{ label: "To account", value: doc.to_account_name }] : []),
+  { label: "Reference no.", value: doc.reference },
+  { label: "Created", value: `${formatDateTime(doc.created_at)}${doc.created_by_name ? ` by ${doc.created_by_name}` : ""}` },
 ];
 ---
 
 <PageHeader title={`${meta.label} ${doc.doc_no}`} back={{ href: meta.listHref, label: meta.label }}>
   <span slot="title-extra" class="ml-3 align-middle"><DocStatus status={doc.status} dueDate={doc.due_date} /></span>
   <Fragment slot="actions">
-    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Cetak</button>
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Print</button>
     {
       editable && !locked ? (
         <>
-          <a href={`${docHref(doc.doc_type, doc.id)}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a>
+          <a href={`${docHref(doc.doc_type, doc.id)}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Edit</a>
           <ConfirmButton
             client:idle
             op="document.void"
             args={{ id: doc.id }}
-            label="Batalkan"
-            title={`Batalkan ${meta.label.toLowerCase()} ${doc.doc_no}?`}
-            description="Jurnalnya ikut dibatalkan dan transaksi ini tidak lagi dihitung di laporan. Nomornya tetap tersimpan sebagai jejak."
-            confirmLabel="Ya, batalkan"
+            label="Void"
+            title={`Void ${meta.label.toLowerCase()} ${doc.doc_no}?`}
+            description="Its journal entry is voided too, and this transaction no longer counts in reports. The number stays on record as an audit trail."
+            confirmLabel="Yes, void"
             withReason
-            success={`${doc.doc_no} dibatalkan.`}
+            success={`${doc.doc_no} voided.`}
           />
         </>
       ) : null
@@ -90,11 +90,11 @@ const details = [
 {
   doc.status === "void" ? (
     <p class="card mb-6 p-3 text-muted-foreground">
-      Dibatalkan {formatDateTime(doc.voided_at)}{doc.void_reason ? ` · alasan: ${doc.void_reason}` : ""}.
+      Voided {formatDateTime(doc.voided_at)}{doc.void_reason ? ` · reason: ${doc.void_reason}` : ""}.
     </p>
   ) : locked ? (
     <p class="card mb-6 p-3 text-muted-foreground" data-print="hide">
-      Transaksi ini berada di periode yang sudah ditutup (s/d {formatDate(me.lockDate)}) sehingga tidak dapat diubah.
+      This transaction falls in a locked period (through {formatDate(me.lockDate)}), so it cannot be edited.
     </p>
   ) : null
 }
@@ -104,10 +104,10 @@ const details = [
 
   {
     docTags.length > 0 || taggable ? (
-      <Section title="Tag">
+      <Section title="Tags">
         <div class="flex flex-wrap items-center gap-2">
           {docTags.map((tag) => <span class="rounded-md bg-muted px-2 py-0.5 text-sm">{tag.name}</span>)}
-          {docTags.length === 0 ? <span class="text-muted-foreground">Belum ada tag.</span> : null}
+          {docTags.length === 0 ? <span class="text-muted-foreground">No tags yet.</span> : null}
           {taggable ? <TagPicker client:idle documentId={doc.id} selected={docTags} tags={tags} /> : null}
         </div>
       </Section>
@@ -116,19 +116,19 @@ const details = [
 
   {
     isTransfer ? (
-      <Section title="Jumlah transfer"><p class="num text-2xl font-semibold">Rp {formatAmount(doc.total)}</p></Section>
+      <Section title="Transfer amount"><p class="num text-2xl font-semibold">Rp {formatAmount(doc.total)}</p></Section>
     ) : (
-      <Section title="Rincian" flush>
+      <Section title="Details" flush>
         <table class="tbl">
           <thead>
             <tr>
-              {hasProducts ? <th>Produk</th> : null}
-              <th>Akun</th>
-              <th>Deskripsi</th>
-              {hasProducts ? <><th class="right">Qty</th><th class="right">Harga satuan</th></> : null}
-              {hasDiscount ? <th class="right">Diskon</th> : null}
-              {hasTax ? <th>Pajak</th> : null}
-              <th class="right">Jumlah</th>
+              {hasProducts ? <th>Product</th> : null}
+              <th>Account</th>
+              <th>Description</th>
+              {hasProducts ? <><th class="right">Qty</th><th class="right">Unit price</th></> : null}
+              {hasDiscount ? <th class="right">Discount</th> : null}
+              {hasTax ? <th>Tax</th> : null}
+              <th class="right">Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -147,12 +147,12 @@ const details = [
         </table>
         <dl slot="footer" class="ml-auto w-full max-w-xs space-y-1.5 border-t p-4 sm:border-t-0">
           <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Subtotal</dt><dd><Money value={doc.subtotal} prefix /></dd></div>
-          {hasTax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Pajak{doc.price_includes_tax ? " (termasuk dalam harga)" : ""}</dt><dd><Money value={doc.tax_total} prefix /></dd></div> : null}
+          {hasTax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Tax{doc.price_includes_tax ? " (included in price)" : ""}</dt><dd><Money value={doc.tax_total} prefix /></dd></div> : null}
           <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={doc.total} prefix /></dd></div>
           {!doc.cash_account_id && doc.status !== "void" ? (
             <>
-              <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Sudah dibayar</dt><dd><Money value={doc.amount_paid} prefix /></dd></div>
-              <div class="flex justify-between gap-4 font-semibold"><dt>Sisa tagihan</dt><dd><Money value={doc.balance_due} prefix tone={doc.balance_due > 0 ? "default" : "positive"} /></dd></div>
+              <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Amount paid</dt><dd><Money value={doc.amount_paid} prefix /></dd></div>
+              <div class="flex justify-between gap-4 font-semibold"><dt>Balance due</dt><dd><Money value={doc.balance_due} prefix tone={doc.balance_due > 0 ? "default" : "positive"} /></dd></div>
             </>
           ) : null}
         </dl>
@@ -160,13 +160,13 @@ const details = [
     )
   }
 
-  {doc.memo ? <Section title="Catatan"><p class="whitespace-pre-line">{doc.memo}</p></Section> : null}
+  {doc.memo ? <Section title="Memo"><p class="whitespace-pre-line">{doc.memo}</p></Section> : null}
 
   {
     doc.payments.length > 0 ? (
-      <Section title="Pembayaran" flush>
+      <Section title="Payments" flush>
         <table class="tbl">
-          <thead><tr><th>Tanggal</th><th>Nomor</th><th>Akun</th><th>Referensi</th><th class="right">Jumlah</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <thead><tr><th>Date</th><th>Number</th><th>Account</th><th>Reference</th><th class="right">Amount</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {doc.payments.map((payment) => (
               <tr class={payment.status === "void" ? "text-muted-foreground line-through decoration-muted-foreground/50" : undefined}>
@@ -176,17 +176,17 @@ const details = [
                 <td>{payment.reference || "–"}</td>
                 <td class="right"><Money value={payment.amount} /></td>
                 <td class="right no-underline" data-print="hide">
-                  {payment.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : editable ? (
+                  {payment.status === "void" ? <Badge tone="muted">Void</Badge> : editable ? (
                     <ConfirmButton
                       client:visible
                       op="payment.void"
                       args={{ id: payment.id }}
-                      label="Batalkan"
-                      title={`Batalkan pembayaran ${payment.pay_no}?`}
-                      description="Jurnal pembayaran dibatalkan dan sisa tagihan kembali seperti sebelum pembayaran ini."
-                      confirmLabel="Ya, batalkan"
+                      label="Void"
+                      title={`Void payment ${payment.pay_no}?`}
+                      description="The payment's journal entry is voided and the balance due goes back to what it was before this payment."
+                      confirmLabel="Yes, void"
                       withReason
-                      success={`Pembayaran ${payment.pay_no} dibatalkan.`}
+                      success={`Payment ${payment.pay_no} voided.`}
                       variant="ghost"
                       size="sm"
                     />
@@ -200,7 +200,7 @@ const details = [
     ) : null
   }
 
-  <Section title="Jurnal" description="Catatan buku besar yang dibuat otomatis dari transaksi ini" flush>
+  <Section title="Journal entry" description="General ledger entries created automatically from this transaction" flush>
     <JournalLines entry={doc.journal} />
   </Section>
 </div>

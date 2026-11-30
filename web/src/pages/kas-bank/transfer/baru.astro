@@ -13,7 +13,7 @@ const options = await formOptions(Astro.locals);
 const from = Astro.url.searchParams.get("akun");
 ---
 
-<App title="Transfer uang">
-  <PageHeader title="Transfer uang" back={{ href: "/kas-bank", label: "Kas & Bank" }} />
+<App title="Transfer funds">
+  <PageHeader title="Transfer funds" back={{ href: "/kas-bank", label: "Cash & bank" }} />
   <DocumentForm client:load type="transfer" {...options} today={todayISO()} defaultCashAccountId={from && UUID_RE.test(from) ? from : null} />
 </App>

@@ -18,35 +18,35 @@ const { balances } = await batch<{ balances: AccountBalance[] }>(Astro.locals, {
 const bs = balanceSheet(balances);
 const q = `?dari=${yearStart}&sampai=${date}`;
 const rows = [
-  ...bs.assets.flatMap((g) => g.lines.map((l) => ({ bagian: "Aset", kelompok: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
-  ...bs.liabilities.flatMap((g) => g.lines.map((l) => ({ bagian: "Kewajiban", kelompok: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
-  ...bs.equity.flatMap((g) => g.lines.map((l) => ({ bagian: "Ekuitas", kelompok: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
-  { bagian: "Ekuitas", kelompok: "Laba", kode: "", akun: "Laba ditahan tahun-tahun sebelumnya", jumlah: bs.priorEarnings },
-  { bagian: "Ekuitas", kelompok: "Laba", kode: "", akun: "Laba tahun berjalan", jumlah: bs.currentEarnings },
+  ...bs.assets.flatMap((g) => g.lines.map((l) => ({ bagian: "Assets", kelompok: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
+  ...bs.liabilities.flatMap((g) => g.lines.map((l) => ({ bagian: "Liabilities", kelompok: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
+  ...bs.equity.flatMap((g) => g.lines.map((l) => ({ bagian: "Equity", kelompok: g.name, kode: l.code, akun: l.name, jumlah: l.amount }))),
+  { bagian: "Equity", kelompok: "Earnings", kode: "", akun: "Retained earnings from prior years", jumlah: bs.priorEarnings },
+  { bagian: "Equity", kelompok: "Earnings", kode: "", akun: "Current year earnings", jumlah: bs.currentEarnings },
 ];
 ---
 
-<App title="Neraca">
-  <Report title="Neraca" period={`Per ${formatDate(date)}`} narrow csv={{ columns: [{ key: "bagian", label: "Bagian" }, { key: "kelompok", label: "Kelompok" }, { key: "kode", label: "Kode" }, { key: "akun", label: "Akun" }, { key: "jumlah", label: "Jumlah" }], rows }}>
-    <Filters slot="controls"><label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
+<App title="Balance sheet">
+  <Report title="Balance sheet" period={`As of ${formatDate(date)}`} narrow csv={{ columns: [{ key: "bagian", label: "Section" }, { key: "kelompok", label: "Group" }, { key: "kode", label: "Code" }, { key: "akun", label: "Account" }, { key: "jumlah", label: "Amount" }], rows }}>
+    <Filters slot="controls"><label class="flex items-center gap-2 text-muted-foreground">As of<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
     <table class="tbl tbl-tight">
-      <tbody><tr><td colspan="2" class="text-base font-semibold">Aset</td></tr></tbody>
+      <tbody><tr><td colspan="2" class="text-base font-semibold">Assets</td></tr></tbody>
       {bs.assets.map((group) => <StatementGroup group={group} query={q} />)}
-      <tbody><tr class="bg-muted/40 text-base font-semibold"><td>Total aset</td><td class="right"><Money value={bs.totalAssets} parens prefix /></td></tr></tbody>
+      <tbody><tr class="bg-muted/40 text-base font-semibold"><td>Total assets</td><td class="right"><Money value={bs.totalAssets} parens prefix /></td></tr></tbody>
 
-      <tbody><tr><td colspan="2" class="pt-6! text-base font-semibold">Kewajiban</td></tr></tbody>
+      <tbody><tr><td colspan="2" class="pt-6! text-base font-semibold">Liabilities</td></tr></tbody>
       {bs.liabilities.map((group) => <StatementGroup group={group} query={q} />)}
-      <tbody><tr class="font-semibold"><td>Total kewajiban</td><td class="right"><Money value={bs.totalLiabilities} parens /></td></tr></tbody>
+      <tbody><tr class="font-semibold"><td>Total liabilities</td><td class="right"><Money value={bs.totalLiabilities} parens /></td></tr></tbody>
 
-      <tbody><tr><td colspan="2" class="pt-6! text-base font-semibold">Ekuitas</td></tr></tbody>
+      <tbody><tr><td colspan="2" class="pt-6! text-base font-semibold">Equity</td></tr></tbody>
       {bs.equity.map((group) => <StatementGroup group={group} query={q} />)}
       <tbody>
-        <tr><td class="pl-6!">Laba ditahan tahun-tahun sebelumnya</td><td class="right"><Money value={bs.priorEarnings} parens /></td></tr>
-        <tr><td class="pl-6!"><a href={`/laporan/laba-rugi?dari=${yearStart}&sampai=${date}`} class="hover:underline">Laba tahun berjalan</a> <span class="text-xs text-muted-foreground">sejak {formatDate(yearStart)}</span></td><td class="right"><Money value={bs.currentEarnings} parens /></td></tr>
-        <tr class="font-semibold"><td>Total ekuitas</td><td class="right"><Money value={bs.totalEquity} parens /></td></tr>
+        <tr><td class="pl-6!">Retained earnings from prior years</td><td class="right"><Money value={bs.priorEarnings} parens /></td></tr>
+        <tr><td class="pl-6!"><a href={`/laporan/laba-rugi?dari=${yearStart}&sampai=${date}`} class="hover:underline">Current year earnings</a> <span class="text-xs text-muted-foreground">since {formatDate(yearStart)}</span></td><td class="right"><Money value={bs.currentEarnings} parens /></td></tr>
+        <tr class="font-semibold"><td>Total equity</td><td class="right"><Money value={bs.totalEquity} parens /></td></tr>
       </tbody>
-      <tfoot><tr class="text-base"><td>Total kewajiban dan ekuitas</td><td class="right"><Money value={bs.totalLiabilities + bs.totalEquity} parens prefix /></td></tr></tfoot>
+      <tfoot><tr class="text-base"><td>Total liabilities and equity</td><td class="right"><Money value={bs.totalLiabilities + bs.totalEquity} parens prefix /></td></tr></tfoot>
     </table>
-    {bs.difference !== 0 ? <p slot="footer" class="border-t p-4 text-negative">Neraca tidak seimbang, selisih <Money value={bs.difference} prefix parens />. Ini tidak seharusnya terjadi; hubungi pengembang.</p> : null}
+    {bs.difference !== 0 ? <p slot="footer" class="border-t p-4 text-negative">The balance sheet does not balance; the difference is <Money value={bs.difference} prefix parens />. This should not happen; contact the developer.</p> : null}
   </Report>
 </App>

@@ -10,7 +10,7 @@ if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/pembelian");
 const options = await formOptions(Astro.locals);
 ---
 
-<App title="Faktur pembelian baru">
-  <PageHeader title="Faktur pembelian baru" back={{ href: "/pembelian", label: "Pembelian" }} />
+<App title="New purchase invoice">
+  <PageHeader title="New purchase invoice" back={{ href: "/pembelian", label: "Purchases" }} />
   <DocumentForm client:load type="purchase_invoice" {...options} today={todayISO()} />
 </App>

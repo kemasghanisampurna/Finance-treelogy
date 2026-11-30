@@ -31,13 +31,13 @@ export async function backend(cookie: string, path: string, init: RequestInit = 
   try {
     return await fetch(`${BACKEND}${path}`, { ...init, headers });
   } catch {
-    throw new ApiError(503, "Layanan data sedang tidak dapat dihubungi. Coba lagi sebentar.");
+    throw new ApiError(503, "The data service cannot be reached right now. Try again in a moment.");
   }
 }
 
 async function unwrap<T>(response: Response): Promise<T> {
   if (response.ok) return (await response.json()) as T;
-  let message = "Terjadi kesalahan pada server.";
+  let message = "Something went wrong on the server.";
   try {
     const body = (await response.json()) as { error?: string };
     if (body.error) message = body.error;

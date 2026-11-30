@@ -19,16 +19,16 @@ const value = rows.reduce((s, r) => s + r.value, 0);
 const ledger = balances.filter((b) => b.category === "inventory").reduce((s, b) => s + b.closing, 0);
 ---
 
-<App title="Persediaan">
+<App title="Inventory">
   <Report
-    title="Laporan Persediaan"
-    period={`Per ${formatDate(date)}`}
-    description="Stok menurut pembukuan: masuk dari faktur pembelian dan stok awal, keluar saat terjual, dikoreksi lewat stok opname."
-    csv={{ columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Nama" }, { key: "qty", label: "Stok" }, { key: "unit", label: "Satuan" }, { key: "unit_cost", label: "HPP per unit" }, { key: "value", label: "Nilai" }], rows }}
+    title="Inventory summary"
+    period={`As of ${formatDate(date)}`}
+    description="Stock according to the books: in from purchase invoices and opening stock, out when sold, corrected through stock counts."
+    csv={{ columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Name" }, { key: "qty", label: "Stock" }, { key: "unit", label: "Unit" }, { key: "unit_cost", label: "Unit cost" }, { key: "value", label: "Value" }], rows }}
   >
-    <Filters slot="controls"><label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
+    <Filters slot="controls"><label class="flex items-center gap-2 text-muted-foreground">As of<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
     <table class="tbl tbl-tight">
-      <thead><tr><th>SKU</th><th>Nama</th><th class="right">Stok</th><th class="right">HPP per unit</th><th class="right">Nilai persediaan</th></tr></thead>
+      <thead><tr><th>SKU</th><th>Name</th><th class="right">Stock</th><th class="right">Unit cost</th><th class="right">Inventory value</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr>
@@ -41,15 +41,15 @@ const ledger = balances.filter((b) => b.category === "inventory").reduce((s, b) 
         ))}
       </tbody>
       <tfoot>
-        <tr><td colspan="4">Total nilai persediaan menurut kartu stok</td><td class="right"><Money value={value} parens /></td></tr>
-        <tr class="font-normal"><td colspan="4">Saldo akun persediaan di buku besar</td><td class="right"><Money value={ledger} parens /></td></tr>
+        <tr><td colspan="4">Total inventory value per the stock cards</td><td class="right"><Money value={value} parens /></td></tr>
+        <tr class="font-normal"><td colspan="4">Inventory account balance in the general ledger</td><td class="right"><Money value={ledger} parens /></td></tr>
       </tfoot>
     </table>
     {
       Math.abs(value - ledger) >= 1 || rows.some((r) => r.qty < 0) ? (
         <div slot="footer" class="space-y-1 border-t p-4 text-muted-foreground">
-          {rows.some((r) => r.qty < 0) ? <p>Stok negatif berarti penjualan sudah dibukukan tetapi stok awal atau pembeliannya belum dicatat. Catat lewat Produk → Penyesuaian stok (mode stok awal) atau Faktur Pembelian.</p> : null}
-          {Math.abs(value - ledger) >= 1 ? <p>Kartu stok dan buku besar berbeda bila stok awal dicatat tanpa saldo awal akun persediaan, atau HPP diubah setelah ada mutasi.</p> : null}
+          {rows.some((r) => r.qty < 0) ? <p>Negative stock means sales were booked but the opening stock or the purchases were not recorded yet. Record them via Products → Stock adjustment (opening stock mode) or a purchase invoice.</p> : null}
+          {Math.abs(value - ledger) >= 1 ? <p>The stock cards and the general ledger differ when opening stock was recorded without an opening balance on the inventory account, or when the unit cost was changed after stock movements.</p> : null}
         </div>
       ) : null
     }

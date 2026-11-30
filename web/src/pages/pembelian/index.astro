@@ -9,11 +9,11 @@ import App from "@/layouts/App.astro";
 const writable = canWrite(Astro.locals.me.role);
 ---
 
-<App title="Pembelian">
-  <PageHeader title="Pembelian" description="Faktur dari supplier: pembelian barang jadi, bahan baku, kemasan, dan jasa yang dibayar kemudian.">
-    {writable ? <a slot="actions" href="/pembelian/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Buat faktur pembelian</a> : null}
+<App title="Purchases">
+  <PageHeader title="Purchases" description="Invoices from vendors: finished goods, raw materials, packaging and services paid later.">
+    {writable ? <a slot="actions" href="/pembelian/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Create purchase invoice</a> : null}
   </PageHeader>
-  <DocumentList types={["purchase_invoice"]} variant="purchase" contactLabel="Supplier" noun="faktur" emptyTitle="Belum ada faktur pembelian" emptyDescription="Catat tagihan dari supplier di sini. Barang yang stoknya dilacak otomatis menambah persediaan; hutangnya muncul di laporan umur hutang sampai dibayar.">
-    {writable ? <a slot="empty-action" href="/pembelian/baru" class="btn btn-primary">Buat faktur pembelian</a> : null}
+  <DocumentList types={["purchase_invoice"]} variant="purchase" contactLabel="Vendor" noun="invoices" emptyTitle="No purchase invoices yet" emptyDescription="Record vendor bills here. Stock-tracked goods add to inventory automatically; the payable shows in the aged payable report until it is paid.">
+    {writable ? <a slot="empty-action" href="/pembelian/baru" class="btn btn-primary">Create purchase invoice</a> : null}
   </DocumentList>
 </App>

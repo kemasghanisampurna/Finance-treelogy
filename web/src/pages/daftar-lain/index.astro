@@ -4,18 +4,18 @@ import App from "@/layouts/App.astro";
 
 /** Jurnal's "Other lists": the small lists that support the books. */
 const items = [
-  { href: "/daftar-lain/tag", title: "Tag", text: "Label untuk memilah transaksi per lokasi atau lini usaha (Farm 1, Website, …)." },
-  { href: "/daftar-lain/transaksi", title: "Transaksi", text: "Semua transaksi dalam satu daftar: faktur, biaya, dan kas & bank." },
-  { href: "/pengaturan?tab=tutup-buku", title: "Tutup buku", text: "Kunci periode yang sudah dilaporkan agar tidak berubah lagi." },
-  { href: "/pengaturan?tab=pajak", title: "Pajak", text: "Tarif pajak yang dipakai di faktur penjualan dan pembelian." },
-  { href: "/daftar-lain/satuan", title: "Satuan", text: "Satuan produk yang dipakai (pcs, botol, kg, …)." },
-  { href: "/pengaturan?tab=kanal", title: "Kanal penjualan", text: "Marketplace dan toko online beserta akun piutang dan biayanya." },
-  { href: "/pengaturan?tab=pemetaan", title: "Pemetaan akun", text: "Akun bawaan untuk penjualan, HPP, persediaan, dan pajak otomatis." },
+  { href: "/daftar-lain/tag", title: "Tags", text: "Labels to split transactions by location or business line (Farm 1, Website, …)." },
+  { href: "/daftar-lain/transaksi", title: "Transactions", text: "All transactions in one list: invoices, expenses, and cash & bank." },
+  { href: "/pengaturan?tab=tutup-buku", title: "Lock period", text: "Lock periods that have been reported so they can no longer change." },
+  { href: "/pengaturan?tab=pajak", title: "Taxes", text: "Tax rates used on sales and purchase invoices." },
+  { href: "/daftar-lain/satuan", title: "Units", text: "Product units in use (pcs, bottle, kg, …)." },
+  { href: "/pengaturan?tab=kanal", title: "Sales channels", text: "Marketplaces and online stores with their receivable and fee accounts." },
+  { href: "/pengaturan?tab=pemetaan", title: "Account mapping", text: "Default accounts for automatic sales, COGS, inventory and tax entries." },
 ];
 ---
 
-<App title="Daftar lain">
-  <PageHeader title="Daftar Lain" description="Daftar pendukung pembukuan." />
+<App title="Other lists">
+  <PageHeader title="Other lists" description="Supporting lists for the books." />
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     {
       items.map((item) => (

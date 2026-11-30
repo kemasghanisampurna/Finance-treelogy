@@ -375,8 +375,8 @@ impl Auth {
         }
         Err(match status.as_u16() {
             // One message for "no such user" and "wrong password": do not reveal which.
-            400 | 401 | 403 => AppError::Rule("Email atau kata sandi salah.".to_owned()),
-            429 => AppError::Rule("Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.".to_owned()),
+            400 | 401 | 403 => AppError::Rule("Wrong email or password.".to_owned()),
+            429 => AppError::Rule("Too many attempts. Wait a moment and try again.".to_owned()),
             _ => AppError::AuthUpstream,
         })
     }
@@ -452,9 +452,9 @@ impl Auth {
         }
         Err(match status.as_u16() {
             400 | 401 | 403 | 404 | 410 | 422 => AppError::Rule(
-                "Link ini sudah kedaluwarsa atau sudah dipakai. Minta link baru ke pemilik atau admin.".to_owned(),
+                "This link has expired or has already been used. Ask an owner or admin for a new link.".to_owned(),
             ),
-            429 => AppError::Rule("Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.".to_owned()),
+            429 => AppError::Rule("Too many attempts. Wait a moment and try again.".to_owned()),
             _ => AppError::AuthUpstream,
         })
     }
@@ -514,12 +514,12 @@ impl Auth {
             .and_then(Value::as_str)
             .unwrap_or_default();
         Err(match (status, code) {
-            (_, "same_password") => AppError::Rule("Kata sandi baru harus berbeda dari yang lama.".to_owned()),
+            (_, "same_password") => AppError::Rule("The new password must be different from the old one.".to_owned()),
             (_, "weak_password") => AppError::Rule(weak_password_message(&body).to_owned()),
             (401 | 403, _) => AppError::Unauthorized,
-            (422, _) => AppError::Rule(
-                "Kata sandi tidak diterima. Gunakan minimal 10 karakter dengan huruf dan angka.".to_owned(),
-            ),
+            (422, _) => {
+                AppError::Rule("Password not accepted. Use at least 10 characters with letters and numbers.".to_owned())
+            }
             _ => AppError::AuthUpstream,
         })
     }
@@ -595,9 +595,9 @@ fn weak_password_message(body: &Value) -> &'static str {
         .map(|reasons| reasons.iter().filter_map(Value::as_str).collect::<Vec<_>>())
         .unwrap_or_default();
     if reasons.contains(&"pwned") {
-        "Kata sandi ini pernah bocor di internet, jadi tidak bisa dipakai. Buat kata sandi lain yang belum pernah Anda pakai di mana pun."
+        "This password has appeared in a data breach, so it cannot be used. Choose a password you have never used anywhere else."
     } else {
-        "Kata sandi terlalu lemah. Gunakan yang lebih panjang dan tidak umum."
+        "Password is too weak. Use a longer, less common one."
     }
 }
 
@@ -718,10 +718,10 @@ mod tests {
     #[test]
     fn weak_password_reasons_are_worded() {
         let pwned = json!({ "error_code": "weak_password", "weak_password": { "reasons": ["pwned"] } });
-        assert!(weak_password_message(&pwned).contains("bocor"));
+        assert!(weak_password_message(&pwned).contains("data breach"));
         let short = json!({ "error_code": "weak_password", "weak_password": { "reasons": ["length"] } });
-        assert!(weak_password_message(&short).contains("terlalu lemah"));
-        assert!(weak_password_message(&Value::Null).contains("terlalu lemah"));
+        assert!(weak_password_message(&short).contains("too weak"));
+        assert!(weak_password_message(&Value::Null).contains("too weak"));
     }
 
     /// An unknown key id right after a key fetch is rejected without another fetch.

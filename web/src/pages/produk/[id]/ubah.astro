@@ -18,7 +18,7 @@ const { product, ...options } = await batch<{ product: Initial | null; accounts:
 if (!product) return Astro.rewrite("/404");
 ---
 
-<App title={`Ubah ${product.sku}`}>
-  <PageHeader title={`Ubah ${product.name}`} back={{ href: `/produk/${id}`, label: product.name }} />
+<App title={`Edit ${product.sku}`}>
+  <PageHeader title={`Edit ${product.name}`} back={{ href: `/produk/${id}`, label: product.name }} />
   <ProductForm client:load {...options} initial={product} />
 </App>

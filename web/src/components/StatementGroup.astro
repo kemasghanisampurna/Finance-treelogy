@@ -24,7 +24,7 @@ const { group, totalLabel, query = "" } = Astro.props;
         </tr>
       ))
     ) : (
-      <tr><td class="pl-6! text-muted-foreground" colspan="2">Tidak ada transaksi</td></tr>
+      <tr><td class="pl-6! text-muted-foreground" colspan="2">No transactions</td></tr>
     )
   }
   <tr class="font-medium"><td>{totalLabel ?? `Total ${group.name}`}</td><td class="right"><Money value={group.total} parens /></td></tr>

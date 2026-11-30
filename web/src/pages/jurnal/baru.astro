@@ -11,7 +11,7 @@ if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/jurnal");
 const accounts = await query<AccountOption[]>(Astro.locals, "accounts.options");
 ---
 
-<App title="Jurnal umum baru">
-  <PageHeader title="Jurnal umum baru" back={{ href: "/jurnal", label: "Jurnal Umum" }} />
+<App title="New journal entry">
+  <PageHeader title="New journal entry" back={{ href: "/jurnal", label: "Journal entries" }} />
   <JournalForm client:load accounts={accounts} today={todayISO()} />
 </App>

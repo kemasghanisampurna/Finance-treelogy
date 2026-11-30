@@ -54,8 +54,8 @@ const defaults = {
 };
 ---
 
-<App title="Aset Tetap">
-  <PageHeader title="Aset Tetap" description="Daftar aset dan penyusutan garis lurus bulanan. Pembelian asetnya sendiri dicatat lewat Faktur Pembelian atau Kirim Uang ke akun aset; daftarkan di sini agar penyusutannya berjalan.">
+<App title="Fixed assets">
+  <PageHeader title="Fixed assets" description="Asset register and monthly straight-line depreciation. Record the asset purchase itself with a purchase invoice or Pay money to an asset account; register it here so its depreciation runs.">
     {
       writable ? (
         <RecordForm
@@ -65,39 +65,39 @@ const defaults = {
           initial={defaults}
           accounts={accounts}
           op="asset.save"
-          submitLabel="Simpan aset"
-          success="Aset terdaftar."
-          dialog={{ trigger: "+ Daftarkan aset", title: "Daftarkan aset tetap", triggerClass: "btn btn-primary" }}
+          submitLabel="Save asset"
+          success="Asset registered."
+          dialog={{ trigger: "+ Register asset", title: "Register fixed asset", triggerClass: "btn btn-primary" }}
         />
       ) : null
     }
   </PageHeader>
 
   <div class="mb-6 grid gap-4 sm:grid-cols-3">
-    <StatCard label="Harga perolehan" value={formatRupiah(active.reduce((s, a) => s + a.cost, 0))} hint={`${active.length} aset aktif`} />
-    <StatCard label="Akumulasi penyusutan" value={formatRupiah(active.reduce((s, a) => s + a.accumulated, 0))} />
-    <StatCard label="Nilai buku" value={formatRupiah(active.reduce((s, a) => s + a.book_value, 0))} />
+    <StatCard label="Acquisition cost" value={formatRupiah(active.reduce((s, a) => s + a.cost, 0))} hint={`${active.length} active ${active.length === 1 ? "asset" : "assets"}`} />
+    <StatCard label="Accumulated depreciation" value={formatRupiah(active.reduce((s, a) => s + a.accumulated, 0))} />
+    <StatCard label="Book value" value={formatRupiah(active.reduce((s, a) => s + a.book_value, 0))} />
   </div>
 
   {
     writable && due.length > 0 ? (
-      <Section title="Penyusutan yang belum dijalankan" class="mb-6">
+      <Section title="Depreciation not yet run" class="mb-6">
         <div class="flex flex-wrap gap-2">
           {due.map((month, index) => (
             <ConfirmButton
               client:visible
               op="depreciation.run"
               args={{ period: month }}
-              label={`Jalankan ${formatMonth(month)}`}
-              title={`Jalankan penyusutan ${formatMonth(month)}?`}
-              description="Satu jurnal penyusutan dibuat untuk semua aset aktif, bertanggal akhir bulan tersebut."
-              confirmLabel="Jalankan"
-              success={`Penyusutan ${formatMonth(month)} dibukukan.`}
+              label={`Run ${formatMonth(month)}`}
+              title={`Run depreciation for ${formatMonth(month)}?`}
+              description="One depreciation journal entry is created for all active assets, dated the last day of that month."
+              confirmLabel="Run"
+              success={`Depreciation for ${formatMonth(month)} posted.`}
               variant={index === 0 ? "outline" : "ghost"}
             />
           ))}
         </div>
-        <p class="mt-2 text-xs text-muted-foreground">Jalankan berurutan dari bulan paling lama.</p>
+        <p class="mt-2 text-xs text-muted-foreground">Run them in order, starting with the oldest month.</p>
       </Section>
     ) : null
   }
@@ -107,19 +107,19 @@ const defaults = {
       name="tab"
       fallback="aktif"
       options={[
-        { value: "menunggu", label: "Menunggu didaftarkan", count: pending.length },
-        { value: "aktif", label: "Aset aktif", count: active.length },
-        { value: "dilepas", label: "Dijual / dilepas", count: disposed.length },
-        { value: "penyusutan", label: "Penyusutan", count: runs.length },
+        { value: "menunggu", label: "Awaiting registration", count: pending.length },
+        { value: "aktif", label: "Active assets", count: active.length },
+        { value: "dilepas", label: "Sold / disposed", count: disposed.length },
+        { value: "penyusutan", label: "Depreciation", count: runs.length },
       ]}
     />
   </div>
 
   {tab === "menunggu" ? (
-    <Section title="Aset dibeli yang belum didaftarkan" description="Pembelian ke akun aktiva tetap yang belum punya kartu aset. Daftarkan agar penyusutannya berjalan." flush>
+    <Section title="Purchased assets not yet registered" description="Purchases posted to fixed asset accounts that have no asset record yet. Register them so their depreciation runs." flush>
       {pending.length > 0 ? (
         <table class="tbl">
-          <thead><tr><th>Tanggal perolehan</th><th>Aset</th><th>Transaksi</th><th>Akun</th><th class="right">Harga perolehan</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <thead><tr><th>Acquisition date</th><th>Asset</th><th>Transaction</th><th>Account</th><th class="right">Acquisition cost</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {pending.map((item) => (
               <tr>
@@ -136,9 +136,9 @@ const defaults = {
                       initial={{ ...defaults, name: item.name, cost: item.cost, acquired_date: item.date, asset_account_id: item.account_id }}
                       accounts={accounts}
                       op="asset.save"
-                      submitLabel="Simpan aset"
-                      success="Aset terdaftar."
-                      dialog={{ trigger: "Daftarkan", title: `Daftarkan ${item.name}`, triggerClass: "btn btn-outline btn-sm" }}
+                      submitLabel="Save asset"
+                      success="Asset registered."
+                      dialog={{ trigger: "Register", title: `Register ${item.name}`, triggerClass: "btn btn-outline btn-sm" }}
                     />
                   ) : null}
                 </td>
@@ -147,7 +147,7 @@ const defaults = {
           </tbody>
         </table>
       ) : (
-        <EmptyState title="Tidak ada aset yang menunggu" description="Pembelian ke akun aktiva tetap muncul di sini sampai kartu asetnya didaftarkan.">
+        <EmptyState title="No assets awaiting registration" description="Purchases posted to fixed asset accounts show here until their asset record is registered.">
           <Building2Icon slot="icon" aria-hidden="true" />
         </EmptyState>
       )}
@@ -155,22 +155,22 @@ const defaults = {
   ) : null}
 
   {tab === "aktif" || tab === "dilepas" ? (
-  <Section title={tab === "dilepas" ? "Aset dijual / dilepas" : "Aset aktif"} flush>
+  <Section title={tab === "dilepas" ? "Sold / disposed assets" : "Active assets"} flush>
     {
       shown.length > 0 ? (
         <table class="tbl">
-          <thead><tr><th>Nomor</th><th>Nama</th><th>Diperoleh</th><th class="right">Harga perolehan</th><th class="right">Per bulan</th><th class="right">Akumulasi</th><th class="right">Nilai buku</th><th>Progres</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <thead><tr><th>Number</th><th>Name</th><th>Acquired</th><th class="right">Acquisition cost</th><th class="right">Per month</th><th class="right">Accumulated</th><th class="right">Book value</th><th>Progress</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {shown.map((asset) => (
               <tr class={asset.status === "disposed" ? "text-muted-foreground" : undefined}>
                 <td class="font-mono text-xs">{asset.asset_no}</td>
-                <td>{asset.name}{asset.status === "disposed" ? <span class="ml-2"><Badge tone="muted">Dilepas</Badge></span> : null}</td>
+                <td>{asset.name}{asset.status === "disposed" ? <span class="ml-2"><Badge tone="muted">Disposed</Badge></span> : null}</td>
                 <td class="whitespace-nowrap">{formatDate(asset.acquired_date)}</td>
                 <td class="right"><Money value={asset.cost} /></td>
                 <td class="right"><Money value={asset.monthly} /></td>
                 <td class="right"><Money value={asset.accumulated} dash /></td>
                 <td class="right"><Money value={asset.book_value} /></td>
-                <td class="num whitespace-nowrap text-muted-foreground">{formatAmount(asset.months_done)}/{formatAmount(asset.useful_life_months)} bln</td>
+                <td class="num whitespace-nowrap text-muted-foreground">{formatAmount(asset.months_done)}/{formatAmount(asset.useful_life_months)} mo</td>
                 <td class="right whitespace-nowrap">
                   {writable && asset.status === "active" ? (
                     <span class="inline-flex gap-1">
@@ -181,12 +181,12 @@ const defaults = {
                         fixed={{ id: asset.id }}
                         accounts={accounts}
                         op="asset.save"
-                        submitLabel="Simpan perubahan"
-                        success="Aset diperbarui."
-                        dialog={{ trigger: "Ubah", title: `Ubah ${asset.name}`, triggerClass: "btn btn-ghost btn-sm" }}
+                        submitLabel="Save changes"
+                        success="Asset updated."
+                        dialog={{ trigger: "Edit", title: `Edit ${asset.name}`, triggerClass: "btn btn-ghost btn-sm" }}
                       />
-                      <ConfirmButton client:visible op="asset.status" args={{ id: asset.id, status: "disposed" }} label="Lepas" title={`Lepas aset ${asset.name}?`} description="Aset berhenti disusutkan. Jurnal pelepasannya (penjualan atau penghapusan) dicatat terpisah lewat Jurnal Umum." confirmLabel="Lepas aset" success="Aset dilepas." variant="ghost" size="sm" />
-                      {asset.months_done === 0 && canAdmin(me.role) ? <ConfirmButton client:visible op="asset.delete" args={{ id: asset.id }} label="Hapus" title={`Hapus ${asset.name}?`} description="Aset yang belum pernah disusutkan dapat dihapus dari daftar." confirmLabel="Ya, hapus" success="Aset dihapus." variant="ghost" size="sm" /> : null}
+                      <ConfirmButton client:visible op="asset.status" args={{ id: asset.id, status: "disposed" }} label="Dispose" title={`Dispose of asset ${asset.name}?`} description="The asset stops depreciating. Record the disposal (sale or write-off) separately with a journal entry." confirmLabel="Dispose asset" success="Asset disposed." variant="ghost" size="sm" />
+                      {asset.months_done === 0 && canAdmin(me.role) ? <ConfirmButton client:visible op="asset.delete" args={{ id: asset.id }} label="Delete" title={`Delete ${asset.name}?`} description="Assets that have never been depreciated can be deleted from the register." confirmLabel="Yes, delete" success="Asset deleted." variant="ghost" size="sm" /> : null}
                     </span>
                   ) : null}
                 </td>
@@ -195,11 +195,11 @@ const defaults = {
           </tbody>
         </table>
       ) : tab === "dilepas" ? (
-        <EmptyState title="Belum ada aset yang dilepas" description="Aset yang dijual atau dihapus dari pemakaian akan muncul di sini.">
+        <EmptyState title="No disposed assets yet" description="Assets that are sold or taken out of use will show here.">
           <Building2Icon slot="icon" aria-hidden="true" />
         </EmptyState>
       ) : (
-        <EmptyState title="Belum ada aset tetap" description="Daftarkan mesin, kendaraan, atau peralatan yang dipakai lebih dari setahun agar biayanya dibebankan bertahap lewat penyusutan.">
+        <EmptyState title="No fixed assets yet" description="Register machines, vehicles or equipment used for more than a year so their cost is expensed gradually through depreciation.">
           <Building2Icon slot="icon" aria-hidden="true" />
         </EmptyState>
       )
@@ -209,23 +209,23 @@ const defaults = {
 
   {
     tab === "penyusutan" && runs.length > 0 ? (
-      <Section title="Riwayat penyusutan" flush>
+      <Section title="Depreciation history" flush>
         <table class="tbl">
-          <thead><tr><th>Bulan</th><th class="right">Aset</th><th class="right">Jumlah</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <thead><tr><th>Month</th><th class="right">Assets</th><th class="right">Amount</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {runs.map((run, index) => (
               <tr>
                 <td><a href={`/jurnal/${run.entry_id}`} class="rowlink">{formatMonth(run.period)}</a></td>
                 <td class="right num">{formatAmount(run.assets)}</td>
                 <td class="right"><Money value={run.amount} /></td>
-                <td class="right">{index === 0 && canAdmin(me.role) ? <ConfirmButton client:visible op="depreciation.void" args={{ period: run.period }} label="Batalkan" title={`Batalkan penyusutan ${formatMonth(run.period)}?`} description="Jurnalnya dibatalkan dan bulan ini dapat dijalankan ulang. Hanya bulan terakhir yang dapat dibatalkan." confirmLabel="Ya, batalkan" success="Penyusutan dibatalkan." variant="ghost" size="sm" /> : null}</td>
+                <td class="right">{index === 0 && canAdmin(me.role) ? <ConfirmButton client:visible op="depreciation.void" args={{ period: run.period }} label="Void" title={`Void depreciation for ${formatMonth(run.period)}?`} description="Its journal entry is voided and the month can be run again. Only the latest month can be voided." confirmLabel="Yes, void" success="Depreciation voided." variant="ghost" size="sm" /> : null}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </Section>
     ) : tab === "penyusutan" ? (
-      <EmptyState title="Belum ada penyusutan" description="Jalankan penyusutan bulanan dari tombol di atas setelah aset didaftarkan.">
+      <EmptyState title="No depreciation yet" description="Run monthly depreciation from the buttons above once assets are registered.">
         <Building2Icon slot="icon" aria-hidden="true" />
       </EmptyState>
     ) : null

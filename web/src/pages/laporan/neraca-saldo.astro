@@ -19,17 +19,17 @@ const q = `?dari=${range.from}&sampai=${range.to}`;
 const csv = rows.map((a) => ({ kode: a.code, akun: a.name, kategori: a.category_name, awal_debit: dr(a.opening), awal_kredit: cr(a.opening), debit: a.debit, kredit: a.credit, akhir_debit: dr(a.closing), akhir_kredit: cr(a.closing) }));
 ---
 
-<App title="Neraca saldo">
+<App title="Trial balance">
   <Report
-    title="Neraca Saldo"
+    title="Trial balance"
     period={describeRange(range)}
-    csv={{ columns: [{ key: "kode", label: "Kode" }, { key: "akun", label: "Akun" }, { key: "kategori", label: "Kategori" }, { key: "awal_debit", label: "Saldo awal debit" }, { key: "awal_kredit", label: "Saldo awal kredit" }, { key: "debit", label: "Mutasi debit" }, { key: "kredit", label: "Mutasi kredit" }, { key: "akhir_debit", label: "Saldo akhir debit" }, { key: "akhir_kredit", label: "Saldo akhir kredit" }], rows: csv }}
+    csv={{ columns: [{ key: "kode", label: "Code" }, { key: "akun", label: "Account" }, { key: "kategori", label: "Category" }, { key: "awal_debit", label: "Opening debit" }, { key: "awal_kredit", label: "Opening credit" }, { key: "debit", label: "Movement debit" }, { key: "kredit", label: "Movement credit" }, { key: "akhir_debit", label: "Closing debit" }, { key: "akhir_kredit", label: "Closing credit" }], rows: csv }}
   >
     <Filters slot="controls" range={range} />
     <table class="tbl tbl-tight">
       <thead>
-        <tr><th rowspan="2">Kode</th><th rowspan="2">Akun</th><th colspan="2" class="text-center!">Saldo awal</th><th colspan="2" class="text-center!">Mutasi</th><th colspan="2" class="text-center!">Saldo akhir</th></tr>
-        <tr><th class="right">Debit</th><th class="right">Kredit</th><th class="right">Debit</th><th class="right">Kredit</th><th class="right">Debit</th><th class="right">Kredit</th></tr>
+        <tr><th rowspan="2">Code</th><th rowspan="2">Account</th><th colspan="2" class="text-center!">Opening balance</th><th colspan="2" class="text-center!">Movement</th><th colspan="2" class="text-center!">Closing balance</th></tr>
+        <tr><th class="right">Debit</th><th class="right">Credit</th><th class="right">Debit</th><th class="right">Credit</th><th class="right">Debit</th><th class="right">Credit</th></tr>
       </thead>
       <tbody>
         {rows.map((a) => (

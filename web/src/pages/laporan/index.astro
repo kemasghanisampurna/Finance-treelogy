@@ -10,80 +10,80 @@ type Item = { href: string; title: string; text: string };
 const TABS: { value: string; label: string; items: Item[] }[] = [
   {
     value: "ikhtisar",
-    label: "Ikhtisar bisnis",
+    label: "Business overview",
     items: [
-      { href: "/laporan/neraca", title: "Neraca", text: "Posisi aset, kewajiban, dan ekuitas pada satu tanggal." },
-      { href: "/laporan/buku-besar", title: "Buku besar", text: "Semua transaksi per akun beserta saldo berjalannya, untuk penelusuran rinci." },
-      { href: "/laporan/laba-rugi", title: "Laba rugi", text: "Pendapatan, harga pokok, beban, dan laba bersih dalam satu periode." },
-      { href: "/jurnal", title: "Jurnal", text: "Semua jurnal dari setiap transaksi dalam satu periode." },
-      { href: "/laporan/arus-kas", title: "Arus kas", text: "Dari mana kas masuk dan ke mana kas keluar: operasional, investasi, pendanaan." },
-      { href: "/laporan/neraca-saldo", title: "Neraca saldo", text: "Saldo awal, mutasi debit/kredit, dan saldo akhir setiap akun." },
-      { href: "/laporan/perubahan-ekuitas", title: "Perubahan ekuitas", text: "Pergerakan modal dan laba dalam satu periode." },
-      { href: "/laporan/laba-rugi-tag", title: "Laba rugi per tag", text: "Pendapatan dan beban per tag (Farm 1, Website, …)." },
+      { href: "/laporan/neraca", title: "Balance sheet", text: "Assets, liabilities and equity on a single date." },
+      { href: "/laporan/buku-besar", title: "General ledger", text: "Every transaction per account with its running balance, for detailed tracing." },
+      { href: "/laporan/laba-rugi", title: "Profit & loss", text: "Revenue, cost of goods sold, expenses and net profit for a period." },
+      { href: "/jurnal", title: "Journal", text: "All journal entries from every transaction in a period." },
+      { href: "/laporan/arus-kas", title: "Cash flow", text: "Where cash came from and where it went: operating, investing, financing." },
+      { href: "/laporan/neraca-saldo", title: "Trial balance", text: "Opening balance, debit/credit movements and closing balance of every account." },
+      { href: "/laporan/perubahan-ekuitas", title: "Statement of changes in equity", text: "Movements in capital and earnings over a period." },
+      { href: "/laporan/laba-rugi-tag", title: "Profit & loss by tag", text: "Revenue and expenses per tag (Farm 1, Website, …)." },
     ],
   },
   {
     value: "penjualan",
-    label: "Penjualan",
+    label: "Sales",
     items: [
-      { href: "/penjualan", title: "Daftar penjualan", text: "Semua faktur penjualan dengan status dan sisa tagihannya." },
-      { href: "/laporan/penjualan-pelanggan", title: "Penjualan per pelanggan", text: "Total faktur, pembayaran, dan sisa tagihan tiap pelanggan." },
-      { href: "/laporan/saldo-pelanggan", title: "Saldo pelanggan", text: "Sisa tagihan setiap pelanggan pada satu tanggal." },
-      { href: "/laporan/umur-piutang", title: "Umur piutang", text: "Siapa yang belum membayar dan sudah berapa lama, termasuk dana yang ditahan marketplace." },
-      { href: "/laporan/penjualan-produk", title: "Penjualan per produk", text: "Jumlah terjual, pendapatan, dan margin tiap SKU." },
-      { href: "/laporan/penjualan-kanal", title: "Penjualan per kanal", text: "Penjualan, harga pokok, potongan, dan margin tiap kanal." },
+      { href: "/penjualan", title: "Sales list", text: "All sales invoices with their status and balance due." },
+      { href: "/laporan/penjualan-pelanggan", title: "Sales by customer", text: "Invoiced total, payments and balance due for each customer." },
+      { href: "/laporan/saldo-pelanggan", title: "Customer balance", text: "Balance due from each customer on a single date." },
+      { href: "/laporan/umur-piutang", title: "Aged receivable", text: "Who has not paid yet and for how long, including funds held by marketplaces." },
+      { href: "/laporan/penjualan-produk", title: "Sales by product", text: "Quantity sold, revenue and margin for each SKU." },
+      { href: "/laporan/penjualan-kanal", title: "Sales by channel", text: "Sales, cost of goods sold, channel fees and margin for each channel." },
     ],
   },
   {
     value: "pembelian",
-    label: "Pembelian",
+    label: "Purchases",
     items: [
-      { href: "/pembelian", title: "Daftar pembelian", text: "Semua faktur pembelian dengan status dan sisa hutangnya." },
-      { href: "/laporan/pembelian-supplier", title: "Pembelian per supplier", text: "Total faktur, pembayaran, dan sisa hutang ke tiap supplier." },
-      { href: "/laporan/saldo-supplier", title: "Saldo supplier", text: "Sisa hutang ke setiap supplier pada satu tanggal." },
-      { href: "/biaya", title: "Daftar biaya", text: "Semua biaya dengan kategori, penerima, dan statusnya." },
-      { href: "/laporan/rincian-biaya", title: "Rincian biaya", text: "Biaya per kategori dan setiap baris biayanya." },
-      { href: "/laporan/umur-hutang", title: "Umur hutang", text: "Tagihan supplier dan biaya yang belum dibayar, menurut jatuh temponya." },
-      { href: "/laporan/pembelian-produk", title: "Pembelian per produk", text: "Kuantitas, harga rata-rata, dan nilai pembelian tiap produk." },
+      { href: "/pembelian", title: "Purchase list", text: "All purchase invoices with their status and balance due." },
+      { href: "/laporan/pembelian-supplier", title: "Purchases by vendor", text: "Invoiced total, payments and balance owed to each vendor." },
+      { href: "/laporan/saldo-supplier", title: "Vendor balance", text: "Balance owed to each vendor on a single date." },
+      { href: "/biaya", title: "Expense list", text: "All expenses with their category, beneficiary and status." },
+      { href: "/laporan/rincian-biaya", title: "Expense details", text: "Expenses by category, and every expense line." },
+      { href: "/laporan/umur-hutang", title: "Aged payable", text: "Unpaid vendor bills and expenses, by due date." },
+      { href: "/laporan/pembelian-produk", title: "Purchases by product", text: "Quantity, average cost and purchase value for each product." },
     ],
   },
   {
     value: "produk",
-    label: "Produk",
+    label: "Products",
     items: [
-      { href: "/laporan/persediaan", title: "Ringkasan & nilai persediaan", text: "Stok dan nilai persediaan per produk pada satu tanggal." },
-      { href: "/produk", title: "Rincian persediaan", text: "Mutasi stok tiap produk: buka produknya untuk riwayat keluar-masuk." },
-      { href: "/produk/penyesuaian", title: "Penyesuaian stok", text: "Catat selisih hitung fisik dan stok rusak." },
+      { href: "/laporan/persediaan", title: "Inventory summary & value", text: "Stock and inventory value per product on a single date." },
+      { href: "/produk", title: "Inventory details", text: "Stock movements per product: open a product for its in and out history." },
+      { href: "/produk/penyesuaian", title: "Stock adjustment", text: "Record physical count differences and damaged stock." },
     ],
   },
   {
     value: "aset",
-    label: "Aset",
+    label: "Assets",
     items: [
-      { href: "/aset-tetap", title: "Ringkasan aset tetap", text: "Harga perolehan, akumulasi penyusutan, dan nilai buku tiap aset." },
-      { href: "/aset-tetap?tab=dilepas", title: "Aset dijual / dilepas", text: "Aset yang sudah tidak dipakai lagi." },
-      { href: "/aset-tetap?tab=penyusutan", title: "Penyusutan", text: "Riwayat penyusutan per bulan." },
+      { href: "/aset-tetap", title: "Fixed asset summary", text: "Acquisition cost, accumulated depreciation and book value of each asset." },
+      { href: "/aset-tetap?tab=dilepas", title: "Sold / disposed assets", text: "Assets that are no longer in use." },
+      { href: "/aset-tetap?tab=penyusutan", title: "Depreciation", text: "Depreciation history by month." },
     ],
   },
   {
     value: "bank",
     label: "Bank",
     items: [
-      { href: "/kas-bank", title: "Rekonsiliasi bank", text: "Cocokkan saldo rekening koran dengan pembukuan: buka rekeningnya, lalu Rekonsiliasi." },
-      { href: "/kas-bank", title: "Mutasi rekening", text: "Semua transaksi masuk dan keluar per rekening kas dan bank." },
+      { href: "/kas-bank", title: "Bank reconciliation", text: "Match the bank statement balance with the books: open the account, then Reconcile." },
+      { href: "/kas-bank", title: "Account transactions", text: "All money in and out per cash and bank account." },
     ],
   },
   {
     value: "pajak",
-    label: "Pajak",
-    items: [{ href: "/laporan/pajak", title: "Ringkasan PPN", text: "Dasar pengenaan dan PPN keluaran/masukan per tarif, untuk bahan pelaporan." }],
+    label: "Tax",
+    items: [{ href: "/laporan/pajak", title: "VAT summary", text: "Tax base and output/input VAT per rate, as input for tax filing." }],
   },
 ];
 const current = TABS.find((t) => t.value === param(Astro.url, "tab")) ?? TABS[0];
 ---
 
-<App title="Laporan">
-  <PageHeader title="Laporan" description="Semua laporan dihitung langsung dari buku besar saat dibuka, dapat dicetak ke PDF dan diekspor ke CSV." />
+<App title="Reports">
+  <PageHeader title="Reports" description="Every report is calculated straight from the general ledger when opened, and can be printed to PDF and exported to CSV." />
   <div class="mb-6"><Tabs name="tab" fallback="ikhtisar" options={TABS.map((t) => ({ value: t.value, label: t.label }))} /></div>
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     {

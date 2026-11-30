@@ -30,35 +30,35 @@ const { has_entries: _h, link_keys: _l, is_system: _s, ...initial } = account;
 ---
 
 <App title={`${account.code} ${account.name}`}>
-  <PageHeader title={account.name} description={account.description || undefined} back={{ href: "/akun", label: "Daftar Akun" }}>
+  <PageHeader title={account.name} description={account.description || undefined} back={{ href: "/akun", label: "Chart of accounts" }}>
     <span slot="below" class="flex flex-wrap items-center gap-2 pt-1">
       <span class="font-mono text-xs text-muted-foreground">{account.code}</span>
       <Badge>{ledger.account.category_name}</Badge>
-      {account.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}
-      {account.link_keys.map((label) => <Badge tone="info">Dipakai otomatis: {label}</Badge>)}
+      {account.is_active ? null : <Badge tone="muted">Inactive</Badge>}
+      {account.link_keys.map((label) => <Badge tone="info">Used automatically: {label}</Badge>)}
     </span>
     <Fragment slot="actions">
       {
         canWrite(me.role) ? (
-          <RecordForm client:idle fields={ACCOUNT_FIELDS} initial={initial} fixed={{ id }} op="account.save" submitLabel="Simpan perubahan" success="Akun diperbarui." dialog={{ trigger: "Ubah", title: `Ubah akun ${account.code}` }} />
+          <RecordForm client:idle fields={ACCOUNT_FIELDS} initial={initial} fixed={{ id }} op="account.save" submitLabel="Save changes" success="Account updated." dialog={{ trigger: "Edit", title: `Edit account ${account.code}` }} />
         ) : null
       }
       {
         canAdmin(me.role) && !account.is_system && !account.has_entries ? (
-          <ConfirmButton client:idle op="account.delete" args={{ id }} label="Hapus" title={`Hapus akun ${account.code} ${account.name}?`} description="Hanya akun yang belum pernah dipakai transaksi yang dapat dihapus." confirmLabel="Ya, hapus" success="Akun dihapus." href="/akun" />
+          <ConfirmButton client:idle op="account.delete" args={{ id }} label="Delete" title={`Delete account ${account.code} ${account.name}?`} description="Only accounts that have never been used in a transaction can be deleted." confirmLabel="Yes, delete" success="Account deleted." href="/akun" />
         ) : null
       }
     </Fragment>
   </PageHeader>
 
   <div class="mb-6 grid gap-4 sm:grid-cols-4">
-    <StatCard label="Saldo awal periode" value={formatRupiah(ledger.opening * sign, { parens: true })} />
+    <StatCard label="Opening balance" value={formatRupiah(ledger.opening * sign, { parens: true })} />
     <StatCard label="Debit" value={formatRupiah(ledger.debit)} />
-    <StatCard label="Kredit" value={formatRupiah(ledger.credit)} />
-    <StatCard label="Saldo akhir periode" value={formatRupiah(ledger.closing * sign, { parens: true })} />
+    <StatCard label="Credit" value={formatRupiah(ledger.credit)} />
+    <StatCard label="Closing balance" value={formatRupiah(ledger.closing * sign, { parens: true })} />
   </div>
 
-  <Section title="Buku besar" description={describeRange(range)} flush>
+  <Section title="General ledger" description={describeRange(range)} flush>
     <Filters slot="actions" range={range} />
     <Ledger ledger={ledger} pageSize={PAGE_SIZE} />
   </Section>

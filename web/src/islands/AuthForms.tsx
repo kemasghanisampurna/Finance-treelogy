@@ -38,13 +38,13 @@ export function LoginForm({ next }: { next: string }) {
         <Input id="email" name="email" type="email" autoComplete="username" required autoFocus className="h-10" />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="password">Kata sandi</Label>
+        <Label htmlFor="password">Password</Label>
         <Input id="password" name="password" type="password" autoComplete="current-password" required className="h-10" />
       </div>
-      <FormError message={error} title="Tidak bisa masuk" />
+      <FormError message={error} title="Could not sign in" />
       <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
         {pending ? <Spinner /> : null}
-        Masuk
+        Sign in
       </Button>
     </form>
   );
@@ -70,7 +70,7 @@ function useNewPassword() {
   const fields = (
     <>
       <div className="space-y-1.5">
-        <Label htmlFor="password">Kata sandi baru</Label>
+        <Label htmlFor="password">New password</Label>
         <Input
           ref={first}
           id="password"
@@ -83,11 +83,11 @@ function useNewPassword() {
           className="h-10"
         />
         <p className="text-xs text-muted-foreground">
-          Minimal 10 karakter, ada huruf dan angka. Jangan pakai kata sandi yang juga Anda pakai di situs lain.
+          At least 10 characters, with letters and numbers. Do not reuse a password you use on other sites.
         </p>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="confirm">Ulangi kata sandi baru</Label>
+        <Label htmlFor="confirm">Repeat new password</Label>
         <Input
           ref={second}
           id="confirm"
@@ -101,7 +101,7 @@ function useNewPassword() {
       </div>
       <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground select-none">
         <input type="checkbox" checked={visible} onChange={(event) => setVisible(event.target.checked)} className="size-4 accent-primary" />
-        Tampilkan kata sandi
+        Show password
       </label>
     </>
   );
@@ -141,15 +141,15 @@ export function PasswordForm({ email, forced }: { email: string; forced: boolean
       <FormError message={error} />
       <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
         {pending ? <Spinner /> : null}
-        Simpan kata sandi
+        Save password
       </Button>
       {forced ? (
         <Button type="button" variant="ghost" className="w-full" onClick={signOut}>
-          Keluar
+          Sign out
         </Button>
       ) : (
         <a href="/" className="btn btn-ghost w-full">
-          Batal
+          Cancel
         </a>
       )}
     </form>
@@ -194,11 +194,11 @@ export function RecoverForm() {
     return (
       <div className="space-y-4">
         <FormError
-          title="Link sudah dibuka"
-          message="Kalau Anda baru saja memakai link ini, klik Lanjutkan untuk menyelesaikan kata sandi. Kalau belum, buka lagi link dari email atau minta link baru ke pemilik atau admin."
+          title="Link already opened"
+          message="If you just used this link, click Continue to finish setting your password. If not, open the link from the e-mail again or ask the owner or an admin for a new one."
         />
         <a href="/" className="btn btn-outline w-full">
-          Lanjutkan
+          Continue
         </a>
       </div>
     );
@@ -210,7 +210,7 @@ export function RecoverForm() {
       <FormError message={error} />
       <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
         {pending ? <Spinner /> : null}
-        Simpan dan masuk
+        Save and sign in
       </Button>
     </form>
   );
@@ -226,7 +226,7 @@ export function SignOutButton() {
         window.location.assign("/masuk");
       }}
     >
-      Keluar dan masuk dengan akun lain
+      Sign out and sign in with another account
     </Button>
   );
 }

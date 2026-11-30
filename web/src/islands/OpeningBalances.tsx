@@ -60,7 +60,7 @@ export default function OpeningBalances({
     });
     setPending(false);
     if (!result.ok) return setError(result.error);
-    toast.success("Saldo awal tersimpan.");
+    toast.success("Opening balances saved.");
     await reload();
   }
 
@@ -68,15 +68,15 @@ export default function OpeningBalances({
     <form onSubmit={submit} className="space-y-6" noValidate>
       <section className="card flex flex-wrap items-end gap-4 p-4">
         <div className="space-y-1.5">
-          <Label htmlFor="ob-date">Saldo per tanggal</Label>
+          <Label htmlFor="ob-date">Balances as of</Label>
           <Input id="ob-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-auto" required />
         </div>
-        <p className="max-w-xl text-muted-foreground">Biasanya sehari sebelum pembukuan dimulai. Isi saldo dari neraca terakhir Anda: aset di debit, hutang dan modal di kredit.</p>
+        <p className="max-w-xl text-muted-foreground">Usually the day before the books start. Enter the balances from your last balance sheet: assets as debit, liabilities and equity as credit.</p>
       </section>
 
       <section className="card overflow-x-auto">
         <table className="tbl min-w-[640px]">
-          <thead><tr><th>Akun</th><th className="right w-48">Debit</th><th className="right w-48">Kredit</th></tr></thead>
+          <thead><tr><th>Account</th><th className="right w-48">Debit</th><th className="right w-48">Credit</th></tr></thead>
           {groups.map(({ category, items }) => (
             <tbody key={category.key}>
               <tr><td colSpan={3} className="bg-muted/40 text-xs font-medium tracking-wide text-muted-foreground uppercase">{category.name}</td></tr>
@@ -84,7 +84,7 @@ export default function OpeningBalances({
                 <tr key={account.id} className="[&>td]:py-1.5">
                   <td><span className="font-mono text-xs text-muted-foreground">{account.code}</span> {account.name}</td>
                   <td><MoneyInput aria-label={`Debit ${account.name}`} value={rows[account.id]?.debit ?? 0} onChange={(v) => set(account.id, "debit", v)} placeholder="" /></td>
-                  <td><MoneyInput aria-label={`Kredit ${account.name}`} value={rows[account.id]?.credit ?? 0} onChange={(v) => set(account.id, "credit", v)} placeholder="" /></td>
+                  <td><MoneyInput aria-label={`Credit ${account.name}`} value={rows[account.id]?.credit ?? 0} onChange={(v) => set(account.id, "credit", v)} placeholder="" /></td>
                 </tr>
               ))}
             </tbody>
@@ -93,7 +93,7 @@ export default function OpeningBalances({
             <tr><td>Total</td><td className="right num">{formatRupiah(totals.debit)}</td><td className="right num">{formatRupiah(totals.credit)}</td></tr>
             {totals.diff !== 0 ? (
               <tr>
-                <td className="font-normal text-muted-foreground">Selisih, otomatis dicatat ke Ekuitas Saldo Awal</td>
+                <td className="font-normal text-muted-foreground">Difference, posted automatically to Opening balance equity</td>
                 <td className="right num font-normal">{totals.diff < 0 ? formatRupiah(-totals.diff) : ""}</td>
                 <td className="right num font-normal">{totals.diff > 0 ? formatRupiah(totals.diff) : ""}</td>
               </tr>
@@ -104,8 +104,8 @@ export default function OpeningBalances({
 
       <FormError message={error} />
       <div className="flex flex-wrap justify-end gap-2">
-        <a href="/akun" className="btn btn-outline">Kembali</a>
-        <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}Simpan saldo awal</Button>
+        <a href="/akun" className="btn btn-outline">Back</a>
+        <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}Save opening balances</Button>
       </div>
     </form>
   );

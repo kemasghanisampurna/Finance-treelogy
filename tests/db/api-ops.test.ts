@@ -190,8 +190,8 @@ describe("tags", () => {
   it("an accountant creates tags; a duplicate name or a viewer is refused", async () => {
     farm1 = await write<string>("tag.save", { name: "Farm 1" }, accountant);
     farm2 = await write<string>("tag.save", { name: "Farm 2" }, accountant);
-    await expect(write("tag.save", { name: "farm 1" }, accountant)).rejects.toThrow(/sudah ada/);
-    await expect(write("tag.save", { name: "Website" }, viewer)).rejects.toThrow(/Akses ditolak/);
+    await expect(write("tag.save", { name: "farm 1" }, accountant)).rejects.toThrow(/already exists/);
+    await expect(write("tag.save", { name: "Website" }, viewer)).rejects.toThrow(/Access denied/);
   });
 
   it("tags a document, filters the list by tag and shows the tags", async () => {
@@ -208,7 +208,7 @@ describe("tags", () => {
     // Replacing the set removes what is no longer in it.
     await write("document.tags", { id: newest.id, tag_ids: [farm2] }, accountant);
     expect((await call<List>("documents.list", { types: "expense", tag_id: farm1 })).rows.map((r) => r.id)).toEqual([older.id]);
-    await expect(write("document.tags", { id: newest.id, tag_ids: [] }, viewer)).rejects.toThrow(/Akses ditolak/);
+    await expect(write("document.tags", { id: newest.id, tag_ids: [] }, viewer)).rejects.toThrow(/Access denied/);
   });
 
   it("profit & loss per tag counts each tagged document's income and expense", async () => {
@@ -222,7 +222,7 @@ describe("tags", () => {
   });
 
   it("a tag in use cannot be deleted, only archived", async () => {
-    await expect(write("tag.delete", { id: farm1 }, accountant)).rejects.toThrow(/Arsipkan/);
+    await expect(write("tag.delete", { id: farm1 }, accountant)).rejects.toThrow(/Archive it instead/);
     await write("tag.save", { id: farm1, name: "Farm 1", is_active: false }, accountant);
     const tags = await call<{ name: string; is_active: boolean; documents: number }[]>("tags.list", {});
     expect(tags).toEqual([

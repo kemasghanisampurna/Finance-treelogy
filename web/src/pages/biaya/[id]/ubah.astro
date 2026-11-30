@@ -13,7 +13,7 @@ const { doc, ...options } = found;
 if (!canWrite(Astro.locals.me.role) || doc.status === "void") return Astro.redirect(docHref(doc.doc_type, doc.id));
 ---
 
-<App title={`Ubah ${doc.doc_no}`}>
-  <PageHeader title={`Ubah ${doc.doc_no}`} back={{ href: docHref(doc.doc_type, doc.id), label: doc.doc_no }} />
+<App title={`Edit ${doc.doc_no}`}>
+  <PageHeader title={`Edit ${doc.doc_no}`} back={{ href: docHref(doc.doc_type, doc.id), label: doc.doc_no }} />
   <DocumentForm client:load type="expense" {...options} initial={doc} today={todayISO()} />
 </App>

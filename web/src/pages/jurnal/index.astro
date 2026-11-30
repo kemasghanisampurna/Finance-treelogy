@@ -27,43 +27,43 @@ const data = await query<{ total: number; sum: number; rows: JournalEntry[] }>(A
 });
 ---
 
-<App title="Jurnal Umum">
-  <PageHeader title="Jurnal Umum" description="Semua catatan buku besar. Jurnal dari faktur, pembayaran, penjualan kanal, dan penyusutan dibuat otomatis; jurnal umum untuk penyesuaian yang tidak punya formulirnya sendiri.">
-    {writable ? <a slot="actions" href="/jurnal/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Buat jurnal</a> : null}
+<App title="Journal entries">
+  <PageHeader title="Journal entries" description="Every general ledger entry. Entries from invoices, payments, channel sales and depreciation are created automatically; use a journal entry for adjustments that have no form of their own.">
+    {writable ? <a slot="actions" href="/jurnal/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Create journal entry</a> : null}
   </PageHeader>
 
   <Section description={describeRange(range)} flush>
-    <Filters slot="actions" search="Cari nomor atau keterangan…" range={range}>
-      <label class="sr-only" for="f-sumber">Sumber</label>
+    <Filters slot="actions" search="Search number or memo…" range={range}>
+      <label class="sr-only" for="f-sumber">Source</label>
       <select id="f-sumber" name="sumber" class="field w-auto">
-        <option value="semua" selected={source === "semua"}>Semua sumber</option>
+        <option value="semua" selected={source === "semua"}>All sources</option>
         {Object.entries(JOURNAL_SOURCE).map(([key, label]) => <option value={key} selected={source === key}>{label}</option>)}
       </select>
     </Filters>
     {
       data.rows.length > 0 ? (
         <table class="tbl tbl-tight">
-          <thead><tr><th>Tanggal</th><th>Nomor</th><th>Keterangan</th><th>Sumber</th><th>Akun</th><th class="right">Nilai</th></tr></thead>
+          <thead><tr><th>Date</th><th>Number</th><th>Memo</th><th>Source</th><th>Account</th><th class="right">Amount</th></tr></thead>
           <tbody>
             {data.rows.map((entry) => (
               <tr class={entry.status === "void" ? "text-muted-foreground" : undefined}>
                 <td class="whitespace-nowrap">{formatDate(entry.date)}</td>
                 <td class="whitespace-nowrap"><a href={`/jurnal/${entry.id}`} class="rowlink font-mono text-xs">{entry.entry_no}</a></td>
-                <td class="max-w-sm truncate" title={entry.memo}>{entry.memo || "–"}{entry.status === "void" ? <span class="ml-2"><Badge tone="muted">Dibatalkan</Badge></span> : null}</td>
+                <td class="max-w-sm truncate" title={entry.memo}>{entry.memo || "–"}{entry.status === "void" ? <span class="ml-2"><Badge tone="muted">Void</Badge></span> : null}</td>
                 <td class="whitespace-nowrap">{JOURNAL_SOURCE[entry.source] ?? entry.source}</td>
                 <td class="max-w-xs truncate text-muted-foreground">{[...new Set(entry.lines.map((line) => line.name))].join(" · ")}</td>
                 <td class="right"><Money value={entry.total} /></td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td colspan="5">Total nilai jurnal pada saringan ini (tidak termasuk yang dibatalkan)</td><td class="right"><Money value={data.sum} /></td></tr></tfoot>
+          <tfoot><tr><td colspan="5">Total of entries matching this filter (excluding void)</td><td class="right"><Money value={data.sum} /></td></tr></tfoot>
         </table>
       ) : (
-        <EmptyState title={source === "manual" ? "Belum ada jurnal umum pada periode ini" : "Tidak ada jurnal pada saringan ini"} description="Pilih “Semua sumber” untuk melihat jurnal yang dibuat otomatis dari transaksi.">
+        <EmptyState title={source === "manual" ? "No journal entries in this period" : "No entries match this filter"} description="Choose “All sources” to see entries created automatically from transactions.">
           <BookOpenTextIcon slot="icon" aria-hidden="true" />
         </EmptyState>
       )
     }
-    <Pagination slot="footer" total={data.total} pageSize={PAGE_SIZE} noun="jurnal" />
+    <Pagination slot="footer" total={data.total} pageSize={PAGE_SIZE} noun="entries" />
   </Section>
 </App>

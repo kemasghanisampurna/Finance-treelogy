@@ -16,7 +16,7 @@ export type ProductRow = {
 /** A row of the product list (products.list): the inventory row plus what Jurnal shows beside it. */
 export type ProductListRow = ProductRow & { category: string; min_stock: number; buy_price: number; last_buy_price: number | null };
 
-const KIND: Record<string, string> = { goods: "Barang", bundle: "Bundel", service: "Jasa" };
+const KIND: Record<string, string> = { goods: "Goods", bundle: "Bundle", service: "Service" };
 
 /**
  * The product list with the unit cost (HPP) editable in place, because
@@ -40,7 +40,7 @@ export default function ProductCosts({ rows, writable }: { rows: ProductListRow[
         return;
       }
     }
-    toast.success(`HPP ${changed.length} produk tersimpan. Jalankan "Hitung ulang HPP" agar penjualan yang sudah dibukukan ikut diperbarui.`);
+    toast.success(`Unit cost saved for ${changed.length} products. Run "Recalculate COGS" so sales already posted are updated too.`);
     setCosts({});
     setPending(false);
     await reload();
@@ -52,9 +52,9 @@ export default function ProductCosts({ rows, writable }: { rows: ProductListRow[
         <table className="tbl">
           <thead>
             <tr>
-              <th>Nama produk</th><th>Kode</th><th>Kategori</th><th className="right">Total stok</th><th className="right">Stok minimum</th>
-              <th>Satuan</th><th className="right w-44">Harga rata-rata (HPP)</th><th className="right">Harga beli terakhir</th>
-              <th className="right">Harga beli</th><th className="right">Harga jual</th>
+              <th>Product name</th><th>Code</th><th>Category</th><th className="right">Total stock</th><th className="right">Minimum stock</th>
+              <th>Unit</th><th className="right w-44">Average cost</th><th className="right">Last buy price</th>
+              <th className="right">Buy price</th><th className="right">Sell price</th>
             </tr>
           </thead>
           <tbody>
@@ -62,7 +62,7 @@ export default function ProductCosts({ rows, writable }: { rows: ProductListRow[
               <tr key={row.product_id} className={row.is_active ? undefined : "text-muted-foreground"}>
                 <td className="max-w-72">
                   <a href={`/produk/${row.product_id}`} className="rowlink block truncate">{row.name}</a>
-                  <span className="text-xs text-muted-foreground">{KIND[row.kind] ?? row.kind}{row.is_active ? "" : " · nonaktif"}</span>
+                  <span className="text-xs text-muted-foreground">{KIND[row.kind] ?? row.kind}{row.is_active ? "" : " · inactive"}</span>
                 </td>
                 <td className="font-mono text-xs">{row.sku}</td>
                 <td className="max-w-40 truncate">{row.category || "–"}</td>
@@ -73,9 +73,9 @@ export default function ProductCosts({ rows, writable }: { rows: ProductListRow[
                 <td>{row.unit}</td>
                 <td className="right">
                   {writable && row.kind === "goods" ? (
-                    <MoneyInput aria-label={`HPP ${row.sku}`} value={costs[row.product_id] ?? row.unit_cost} onChange={(value) => setCosts((current) => ({ ...current, [row.product_id]: value }))} className={row.unit_cost === 0 && costs[row.product_id] === undefined ? "border-warning" : undefined} />
+                    <MoneyInput aria-label={`Unit cost ${row.sku}`} value={costs[row.product_id] ?? row.unit_cost} onChange={(value) => setCosts((current) => ({ ...current, [row.product_id]: value }))} className={row.unit_cost === 0 && costs[row.product_id] === undefined ? "border-warning" : undefined} />
                   ) : (
-                    <span className="num" title={row.kind === "bundle" ? "Jumlah HPP komponennya" : undefined}>{row.kind === "service" ? "–" : formatAmount(row.unit_cost)}</span>
+                    <span className="num" title={row.kind === "bundle" ? "Sum of its components' unit costs" : undefined}>{row.kind === "service" ? "–" : formatAmount(row.unit_cost)}</span>
                   )}
                 </td>
                 <td className="right num">{row.last_buy_price ? formatAmount(row.last_buy_price) : "–"}</td>
@@ -88,10 +88,10 @@ export default function ProductCosts({ rows, writable }: { rows: ProductListRow[
       </div>
       {changed.length > 0 || error ? (
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-card p-3">
-          <div className="min-w-0 flex-1">{error ? <FormError message={error} title="Gagal menyimpan" /> : <p className="text-muted-foreground">{changed.length} HPP diubah, belum disimpan.</p>}</div>
+          <div className="min-w-0 flex-1">{error ? <FormError message={error} title="Could not save" /> : <p className="text-muted-foreground">{changed.length} unit costs changed, not saved yet.</p>}</div>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setCosts({})} disabled={pending}>Batalkan perubahan</Button>
-            <Button type="button" onClick={save} disabled={pending || changed.length === 0}>{pending ? <Spinner /> : null}Simpan HPP</Button>
+            <Button type="button" variant="outline" onClick={() => setCosts({})} disabled={pending}>Discard changes</Button>
+            <Button type="button" onClick={save} disabled={pending || changed.length === 0}>{pending ? <Spinner /> : null}Save unit costs</Button>
           </div>
         </div>
       ) : null}
@@ -117,16 +117,16 @@ export function RecostButton({ from }: { from: string }) {
       setRemaining(result.data.remaining);
       if (result.data.remaining === 0) break;
     }
-    toast.success("HPP penjualan sudah dihitung ulang dengan harga pokok terbaru.");
+    toast.success("COGS on sales recalculated with the latest unit costs.");
     setRunning(false);
     setRemaining(null);
     await reload();
   }
 
   return (
-    <button type="button" className="btn btn-outline" onClick={run} disabled={running} title="Terapkan HPP produk saat ini ke penjualan kanal yang sudah dibukukan (periode yang belum ditutup)">
+    <button type="button" className="btn btn-outline" onClick={run} disabled={running} title="Apply the current product unit costs to channel sales already posted (periods not yet locked)">
       {running ? <Spinner /> : null}
-      {running ? (remaining ? `Menghitung… sisa ${formatAmount(remaining)}` : "Menghitung…") : "Hitung ulang HPP"}
+      {running ? (remaining ? `Recalculating… ${formatAmount(remaining)} left` : "Recalculating…") : "Recalculate COGS"}
     </button>
   );
 }

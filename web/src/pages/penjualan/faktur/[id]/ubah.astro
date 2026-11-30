@@ -24,7 +24,7 @@ if (!doc || doc.doc_type !== "sales_invoice") return Astro.rewrite("/404");
 if (!canWrite(Astro.locals.me.role) || doc.status === "void") return Astro.redirect(docHref(doc.doc_type, doc.id));
 ---
 
-<App title={`Ubah ${doc.doc_no}`}>
-  <PageHeader title={`Ubah faktur ${doc.doc_no}`} back={{ href: docHref(doc.doc_type, doc.id), label: doc.doc_no }} />
+<App title={`Edit ${doc.doc_no}`}>
+  <PageHeader title={`Edit invoice ${doc.doc_no}`} back={{ href: docHref(doc.doc_type, doc.id), label: doc.doc_no }} />
   <DocumentForm client:load type="sales_invoice" {...options} initial={doc} today={todayISO()} />
 </App>

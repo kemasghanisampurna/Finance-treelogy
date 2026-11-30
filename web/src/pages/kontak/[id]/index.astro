@@ -29,25 +29,25 @@ const { contact, docs } = await batch<{ contact: Contact | null; docs: DocumentL
 });
 if (!contact) return Astro.rewrite("/404");
 const me = Astro.locals.me;
-const kinds = [contact.is_customer && "Pelanggan", contact.is_supplier && "Supplier", contact.is_employee && "Karyawan", contact.is_other && "Lainnya"].filter(Boolean) as string[];
+const kinds = [contact.is_customer && "Customer", contact.is_supplier && "Vendor", contact.is_employee && "Employee", contact.is_other && "Other"].filter(Boolean) as string[];
 ---
 
 <App title={contact.name}>
-  <PageHeader title={contact.name} description={contact.company || undefined} back={{ href: "/kontak", label: "Kontak" }}>
-    <span slot="below" class="flex flex-wrap gap-1 pt-1">{kinds.map((kind) => <Badge>{kind}</Badge>)}{contact.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}{contact.channel ? <Badge tone="info">Kontak kanal penjualan</Badge> : null}</span>
+  <PageHeader title={contact.name} description={contact.company || undefined} back={{ href: "/kontak", label: "Contacts" }}>
+    <span slot="below" class="flex flex-wrap gap-1 pt-1">{kinds.map((kind) => <Badge>{kind}</Badge>)}{contact.is_active ? null : <Badge tone="muted">Inactive</Badge>}{contact.channel ? <Badge tone="info">Sales channel contact</Badge> : null}</span>
     <Fragment slot="actions">
-      {canWrite(me.role) && !contact.channel ? <a href={`/kontak/${contact.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a> : null}
+      {canWrite(me.role) && !contact.channel ? <a href={`/kontak/${contact.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Edit</a> : null}
       {
         canAdmin(me.role) && !contact.channel ? (
           <ConfirmButton
             client:idle
             op="contact.delete"
             args={{ id: contact.id }}
-            label="Hapus"
-            title={`Hapus kontak ${contact.name}?`}
-            description="Kontak yang sudah memiliki transaksi tidak dapat dihapus; nonaktifkan saja lewat Ubah."
-            confirmLabel="Ya, hapus"
-            success="Kontak dihapus."
+            label="Delete"
+            title={`Delete contact ${contact.name}?`}
+            description="Contacts with transactions can't be deleted; make them inactive through Edit instead."
+            confirmLabel="Yes, delete"
+            success="Contact deleted."
             href="/kontak"
           />
         ) : null
@@ -56,8 +56,8 @@ const kinds = [contact.is_customer && "Pelanggan", contact.is_supplier && "Suppl
   </PageHeader>
 
   <div class="mb-6 grid gap-4 sm:grid-cols-2">
-    <StatCard label="Piutang (belum dibayar ke kita)" value={formatRupiah(contact.receivable)} />
-    <StatCard label="Hutang (belum kita bayar)" value={formatRupiah(contact.payable)} />
+    <StatCard label="Receivable (owed to us)" value={formatRupiah(contact.receivable)} />
+    <StatCard label="Payable (we owe)" value={formatRupiah(contact.payable)} />
   </div>
 
   <div class="space-y-6">
@@ -65,16 +65,16 @@ const kinds = [contact.is_customer && "Pelanggan", contact.is_supplier && "Suppl
       <DetailList
         items={[
           { label: "Email", value: contact.email },
-          { label: "Telepon", value: contact.phone },
-          { label: "NPWP", value: contact.npwp },
-          { label: "Alamat", value: contact.address },
-          { label: "Catatan", value: contact.notes },
+          { label: "Phone", value: contact.phone },
+          { label: "Tax ID (NPWP)", value: contact.npwp },
+          { label: "Address", value: contact.address },
+          { label: "Notes", value: contact.notes },
         ]}
       />
     </Section>
-    <Section title="Transaksi" flush>
-      {docs.rows.length > 0 ? <DocumentTable rows={docs.rows} showType /> : <EmptyState title="Belum ada transaksi dengan kontak ini" />}
-      <Pagination slot="footer" total={docs.total} pageSize={PAGE_SIZE} noun="transaksi" />
+    <Section title="Transactions" flush>
+      {docs.rows.length > 0 ? <DocumentTable rows={docs.rows} showType /> : <EmptyState title="No transactions with this contact yet" />}
+      <Pagination slot="footer" total={docs.total} pageSize={PAGE_SIZE} noun="transactions" />
     </Section>
   </div>
 </App>

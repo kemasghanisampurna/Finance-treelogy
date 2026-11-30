@@ -24,21 +24,25 @@ const rows = data.summary;
 const sum = (key: keyof Summary) => rows.reduce((s, r) => s + Number(r[key]), 0);
 const buckets = ["not_due", "d1_30", "d31_60", "d61_90", "d90_plus"] as const;
 // Document type is not in the detail rows; the label says which page owns it.
-const TYPE: Record<string, DocType> = { "Faktur Penjualan": "sales_invoice", "Faktur Pembelian": "purchase_invoice", Biaya: "expense" };
+// The API labels each open item; the older Indonesian labels are still accepted.
+const TYPE: Record<string, DocType> = {
+  "Sales invoice": "sales_invoice", "Purchase invoice": "purchase_invoice", Expense: "expense",
+  "Faktur Penjualan": "sales_invoice", "Faktur Pembelian": "purchase_invoice", Biaya: "expense",
+};
 ---
 
-<App title="Umur Piutang">
+<App title="Aged receivable">
   <Report
-    title="Umur Piutang"
-    period={`Per ${formatDate(date)}`}
-    description="Piutang yang belum diterima per kontak, menurut lamanya lewat jatuh tempo. Dana penjualan yang masih ditahan marketplace ikut dihitung."
-    csv={{ columns: [{ key: "contact_name", label: "Kontak" }, { key: "items", label: "Jumlah tagihan" }, { key: "not_due", label: "Belum jatuh tempo" }, { key: "d1_30", label: "1-30 hari" }, { key: "d31_60", label: "31-60 hari" }, { key: "d61_90", label: "61-90 hari" }, { key: "d90_plus", label: "> 90 hari" }, { key: "total", label: "Total" }], rows }}
+    title="Aged receivable"
+    period={`As of ${formatDate(date)}`}
+    description="Receivables not yet collected per contact, by how long they are overdue. Sales funds still held by marketplaces are included."
+    csv={{ columns: [{ key: "contact_name", label: "Contact" }, { key: "items", label: "Open items" }, { key: "not_due", label: "Not yet due" }, { key: "d1_30", label: "1-30 days" }, { key: "d31_60", label: "31-60 days" }, { key: "d61_90", label: "61-90 days" }, { key: "d90_plus", label: "> 90 days" }, { key: "total", label: "Total" }], rows }}
   >
-    <Filters slot="controls" keep={["kontak"]}><label class="flex items-center gap-2 text-muted-foreground">Per tanggal<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
+    <Filters slot="controls" keep={["kontak"]}><label class="flex items-center gap-2 text-muted-foreground">As of<input type="date" name="per" value={date} class="field w-auto" /></label></Filters>
     {
       rows.length > 0 ? (
         <table class="tbl tbl-tight">
-          <thead><tr><th>Kontak</th><th class="right">Tagihan</th><th class="right">Belum jatuh tempo</th><th class="right">1–30 hari</th><th class="right">31–60 hari</th><th class="right">61–90 hari</th><th class="right">&gt; 90 hari</th><th class="right">Total</th></tr></thead>
+          <thead><tr><th>Contact</th><th class="right">Open items</th><th class="right">Not yet due</th><th class="right">1–30 days</th><th class="right">31–60 days</th><th class="right">61–90 days</th><th class="right">&gt; 90 days</th><th class="right">Total</th></tr></thead>
           <tbody>
             {rows.map((row) => (
               <>
@@ -52,7 +56,7 @@ const TYPE: Record<string, DocType> = { "Faktur Penjualan": "sales_invoice", "Fa
                   <tr>
                     <td colspan="8" class="bg-muted/20 p-0!">
                       <table class="tbl tbl-tight">
-                        <thead><tr><th>Nomor</th><th>Jenis</th><th>Tanggal</th><th>Jatuh tempo</th><th class="right">Lewat (hari)</th><th class="right">Nilai</th><th class="right">Sisa</th></tr></thead>
+                        <thead><tr><th>Number</th><th>Type</th><th>Date</th><th>Due date</th><th class="right">Days overdue</th><th class="right">Amount</th><th class="right">Balance due</th></tr></thead>
                         <tbody>
                           {data.detail.map((item) => (
                             <tr>
@@ -67,7 +71,7 @@ const TYPE: Record<string, DocType> = { "Faktur Penjualan": "sales_invoice", "Fa
                           ))}
                         </tbody>
                       </table>
-                      {data.detail.length >= 1000 ? <p class="p-3 text-xs text-muted-foreground">Menampilkan 1.000 tagihan tertua.</p> : null}
+                      {data.detail.length >= 1000 ? <p class="p-3 text-xs text-muted-foreground">Showing the 1,000 oldest items.</p> : null}
                     </td>
                   </tr>
                 ) : null}
@@ -79,9 +83,9 @@ const TYPE: Record<string, DocType> = { "Faktur Penjualan": "sales_invoice", "Fa
           </tfoot>
         </table>
       ) : (
-        <p class="p-8 text-center text-muted-foreground">Tidak ada saldo terbuka per tanggal ini.</p>
+        <p class="p-8 text-center text-muted-foreground">No open balances as of this date.</p>
       )
     }
-    <p slot="footer" class="border-t px-4 py-3 text-xs text-muted-foreground" data-print="hide">Klik nama kontak untuk melihat rincian tagihannya.</p>
+    <p slot="footer" class="border-t px-4 py-3 text-xs text-muted-foreground" data-print="hide">Click a contact's name to see their open items.</p>
   </Report>
 </App>

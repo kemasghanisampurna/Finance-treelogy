@@ -16,13 +16,13 @@ const data = (await query<Data | null>(Astro.locals, "reports.expense_details", 
 const total = data.by_account.reduce((s, r) => s + Number(r.amount), 0);
 ---
 
-<App title="Rincian biaya">
+<App title="Expense details">
   <Report
-    title="Rincian Biaya"
+    title="Expense details"
     period={describeRange(range)}
-    description="Biaya per kategori (akun beban) dan setiap baris biayanya, sebelum pajak."
+    description="Expenses by category (expense account), and every expense line, before tax."
     csv={{
-      columns: [{ key: "date", label: "Tanggal" }, { key: "doc_no", label: "Nomor" }, { key: "account_code", label: "Kode akun" }, { key: "account_name", label: "Kategori" }, { key: "contact_name", label: "Penerima" }, { key: "description", label: "Deskripsi" }, { key: "amount", label: "Jumlah" }, { key: "tax_amount", label: "Pajak" }],
+      columns: [{ key: "date", label: "Date" }, { key: "doc_no", label: "Number" }, { key: "account_code", label: "Account code" }, { key: "account_name", label: "Category" }, { key: "contact_name", label: "Beneficiary" }, { key: "description", label: "Description" }, { key: "amount", label: "Amount" }, { key: "tax_amount", label: "Tax" }],
       rows: data.rows,
     }}
   >
@@ -31,7 +31,7 @@ const total = data.by_account.reduce((s, r) => s + Number(r.amount), 0);
       data.by_account.length > 0 ? (
         <>
           <table class="tbl tbl-tight">
-            <thead><tr><th>Kategori</th><th class="right">Baris</th><th class="right">Jumlah</th><th class="right">Porsi</th></tr></thead>
+            <thead><tr><th>Category</th><th class="right">Lines</th><th class="right">Amount</th><th class="right">Share</th></tr></thead>
             <tbody>
               {data.by_account.map((r) => (
                 <tr>
@@ -44,9 +44,9 @@ const total = data.by_account.reduce((s, r) => s + Number(r.amount), 0);
             </tbody>
             <tfoot><tr><td>Total</td><td class="right num">{formatAmount(data.total)}</td><td class="right"><Money value={total} /></td><td /></tr></tfoot>
           </table>
-          <h3 class="border-t px-4 pt-5 pb-2 text-sm font-medium">Rincian per baris{data.rows.length < data.total ? ` (${formatAmount(data.rows.length)} dari ${formatAmount(data.total)} terbaru)` : ""}</h3>
+          <h3 class="border-t px-4 pt-5 pb-2 text-sm font-medium">Line details{data.rows.length < data.total ? ` (latest ${formatAmount(data.rows.length)} of ${formatAmount(data.total)})` : ""}</h3>
           <table class="tbl tbl-tight">
-            <thead><tr><th>Tanggal</th><th>Nomor</th><th>Kategori</th><th>Penerima</th><th>Deskripsi</th><th class="right">Jumlah</th></tr></thead>
+            <thead><tr><th>Date</th><th>Number</th><th>Category</th><th>Beneficiary</th><th>Description</th><th class="right">Amount</th></tr></thead>
             <tbody>
               {data.rows.map((r) => (
                 <tr>
@@ -62,7 +62,7 @@ const total = data.by_account.reduce((s, r) => s + Number(r.amount), 0);
           </table>
         </>
       ) : (
-        <p class="p-8 text-center text-muted-foreground">Tidak ada biaya pada periode ini.</p>
+        <p class="p-8 text-center text-muted-foreground">No expenses in this period.</p>
       )
     }
   </Report>

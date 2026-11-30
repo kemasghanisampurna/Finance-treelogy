@@ -354,10 +354,10 @@ describe("channel payouts", () => {
     const bank = await accountId(db, "1-10002");
     await expect(rpc(db, "fin_save_settlement", json({
       channel: "shopee", date: day(-1), cash_account_id: bank, net_amount: 0,
-    }))).rejects.toThrow(/Isi dana/);
+    }))).rejects.toThrow(/Enter the funds received/);
     await expect(rpc(db, "fin_save_settlement", json({
       channel: "shopee", date: day(-1), cash_account_id: bank, net_amount: 10, fees: [{ amount: 5 }],
-    }))).rejects.toThrow(/potongan harus memiliki akun/);
+    }))).rejects.toThrow(/deduction needs an account/);
   });
 });
 
@@ -378,7 +378,7 @@ describe("reading channel sales", () => {
       // Reading the omnichannel table itself stays off limits.
       await expect(rows(db, "select * from public.orders")).rejects.toThrow(/permission denied/);
       // And a viewer cannot trigger a sync.
-      await expect(sync()).rejects.toThrow(/tidak diizinkan/);
+      await expect(sync()).rejects.toThrow(/not allowed/);
     });
   });
 

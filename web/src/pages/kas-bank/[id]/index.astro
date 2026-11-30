@@ -26,15 +26,15 @@ const sign = account.normal_balance === "credit" ? -1 : 1;
 ---
 
 <App title={account.name}>
-  <PageHeader title={account.name} description={`${account.code} · ${account.category_name}`} back={{ href: "/kas-bank", label: "Kas & Bank" }}>
+  <PageHeader title={account.name} description={`${account.code} · ${account.category_name}`} back={{ href: "/kas-bank", label: "Cash & bank" }}>
     <Fragment slot="actions">
-      <a href={`/akun/${account.id}`} class="btn btn-ghost">Detail akun</a>
+      <a href={`/akun/${account.id}`} class="btn btn-ghost">Account details</a>
       {
         writable ? (
           <>
-            <a href={`/kas-bank/${account.id}/rekonsiliasi`} class="btn btn-outline"><ScaleIcon aria-hidden="true" />Rekonsiliasi</a>
-            <a href={`/kas-bank/kirim-uang/baru?akun=${account.id}`} class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Kirim uang</a>
-            <a href={`/kas-bank/terima-uang/baru?akun=${account.id}`} class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Terima uang</a>
+            <a href={`/kas-bank/${account.id}/rekonsiliasi`} class="btn btn-outline"><ScaleIcon aria-hidden="true" />Reconcile</a>
+            <a href={`/kas-bank/kirim-uang/baru?akun=${account.id}`} class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Pay money</a>
+            <a href={`/kas-bank/terima-uang/baru?akun=${account.id}`} class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Receive money</a>
           </>
         ) : null
       }
@@ -42,12 +42,12 @@ const sign = account.normal_balance === "credit" ? -1 : 1;
   </PageHeader>
 
   <div class="mb-6 grid gap-4 sm:grid-cols-3">
-    <StatCard label="Saldo akhir periode" value={formatRupiah(ledger.closing * sign, { parens: true })} />
-    <StatCard label="Uang masuk" value={formatRupiah(ledger.debit)} tone="positive" />
-    <StatCard label="Uang keluar" value={formatRupiah(ledger.credit)} />
+    <StatCard label="Closing balance" value={formatRupiah(ledger.closing * sign, { parens: true })} />
+    <StatCard label="Money in" value={formatRupiah(ledger.debit)} tone="positive" />
+    <StatCard label="Money out" value={formatRupiah(ledger.credit)} />
   </div>
 
-  <Section title="Mutasi rekening" description={describeRange(range)} flush>
+  <Section title="Account transactions" description={describeRange(range)} flush>
     <Filters slot="actions" range={range} />
     <Ledger ledger={ledger} pageSize={PAGE_SIZE} cash />
   </Section>

@@ -147,7 +147,7 @@ impl Db {
         let text: Option<String> = if self.single_round_trip {
             let literals = (quote(&claims.to_string()), quote(sql), quote(&args.to_string()));
             let (Some(claims), Some(sql), Some(args)) = literals else {
-                return Err(sqlx::Error::Protocol("argumen mengandung byte NUL".to_owned()));
+                return Err(sqlx::Error::Protocol("argument contains a NUL byte".to_owned()));
             };
             let statement = format!("select public.fin__api({claims}::jsonb, {sql}::text, {args}::jsonb)::text");
             // Audited: the only dynamic parts are the three dollar-quoted literals built

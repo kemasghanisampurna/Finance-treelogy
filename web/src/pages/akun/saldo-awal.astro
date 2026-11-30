@@ -18,11 +18,11 @@ const { accounts, opening, links } = await batch<{ accounts: AccountOption[]; op
 });
 ---
 
-<App title="Saldo awal">
+<App title="Opening balance">
   <PageHeader
-    title="Saldo awal"
-    description="Saldo kas, bank, piutang, persediaan, aset, hutang, dan modal pada saat pembukuan dipindahkan ke sini. Dapat disimpan ulang kapan saja selama periodenya belum ditutup."
-    back={{ href: "/akun", label: "Daftar Akun" }}
+    title="Opening balance"
+    description="Balances of cash, bank, receivables, inventory, assets, payables and equity at the time the books moved here. Can be saved again at any time while the period is not locked."
+    back={{ href: "/akun", label: "Chart of accounts" }}
   />
   <OpeningBalances
     client:load

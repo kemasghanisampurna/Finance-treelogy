@@ -13,7 +13,7 @@ const data = await batch<{ accounts: AccountOption[]; products: ProductOption[] 
 });
 ---
 
-<App title="Produk baru">
-  <PageHeader title="Produk baru" back={{ href: "/produk", label: "Produk" }} />
+<App title="New product">
+  <PageHeader title="New product" back={{ href: "/produk", label: "Products" }} />
   <ProductForm client:load {...data} />
 </App>

@@ -17,7 +17,7 @@ if (!entry) return Astro.rewrite("/404");
 if (!canWrite(Astro.locals.me.role) || entry.source !== "manual" || entry.status !== "posted") return Astro.redirect(`/jurnal/${id}`);
 ---
 
-<App title={`Ubah ${entry.entry_no}`}>
-  <PageHeader title={`Ubah jurnal ${entry.entry_no}`} back={{ href: `/jurnal/${id}`, label: entry.entry_no }} />
+<App title={`Edit ${entry.entry_no}`}>
+  <PageHeader title={`Edit journal entry ${entry.entry_no}`} back={{ href: `/jurnal/${id}`, label: entry.entry_no }} />
   <JournalForm client:load accounts={accounts} today={todayISO()} initial={entry} />
 </App>

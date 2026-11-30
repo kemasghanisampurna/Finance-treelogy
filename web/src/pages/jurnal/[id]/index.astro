@@ -24,20 +24,20 @@ const manual = entry.source === "manual";
 const editable = canWrite(me.role) && entry.status === "posted" && !locked;
 const origin =
   entry.document ? { href: docHref(entry.document.doc_type, entry.document.id), label: `${DOC_META[entry.document.doc_type].label} ${entry.document.doc_no}` }
-  : entry.source === "settlement" && entry.source_id ? { href: `/penjualan/pencairan/${entry.source_id}`, label: "Pencairan dana" }
-  : entry.source === "opening" ? { href: "/akun/saldo-awal", label: "Saldo awal" }
-  : entry.source === "depreciation" ? { href: "/aset-tetap", label: "Penyusutan aset tetap" }
+  : entry.source === "settlement" && entry.source_id ? { href: `/penjualan/pencairan/${entry.source_id}`, label: "Payout" }
+  : entry.source === "opening" ? { href: "/akun/saldo-awal", label: "Opening balance" }
+  : entry.source === "depreciation" ? { href: "/aset-tetap", label: "Fixed asset depreciation" }
   : null;
 ---
 
-<App title={`Jurnal ${entry.entry_no}`}>
-  <PageHeader title={`Jurnal ${entry.entry_no}`} back={{ href: "/jurnal", label: "Jurnal Umum" }}>
-    <span slot="title-extra" class="ml-3 align-middle">{entry.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : <Badge>{JOURNAL_SOURCE[entry.source] ?? entry.source}</Badge>}</span>
+<App title={`Journal entry ${entry.entry_no}`}>
+  <PageHeader title={`Journal entry ${entry.entry_no}`} back={{ href: "/jurnal", label: "Journal entries" }}>
+    <span slot="title-extra" class="ml-3 align-middle">{entry.status === "void" ? <Badge tone="muted">Void</Badge> : <Badge>{JOURNAL_SOURCE[entry.source] ?? entry.source}</Badge>}</span>
     <Fragment slot="actions">
-      {manual && editable ? <a href={`/jurnal/${entry.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Ubah</a> : null}
+      {manual && editable ? <a href={`/jurnal/${entry.id}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Edit</a> : null}
       {
         editable && (manual || (entry.source === "opening" && canAdmin(me.role))) ? (
-          <ConfirmButton client:idle op="journal.void" args={{ id: entry.id }} label="Batalkan" title={`Batalkan jurnal ${entry.entry_no}?`} description="Jurnal tidak lagi dihitung di laporan. Nomornya tetap tersimpan sebagai jejak." confirmLabel="Ya, batalkan" withReason success="Jurnal dibatalkan." />
+          <ConfirmButton client:idle op="journal.void" args={{ id: entry.id }} label="Void" title={`Void journal entry ${entry.entry_no}?`} description="The entry will no longer count in reports. Its number is kept as an audit trail." confirmLabel="Yes, void" withReason success="Journal entry voided." />
         ) : null
       }
     </Fragment>
@@ -46,10 +46,10 @@ const origin =
   {
     !manual && origin ? (
       <p class="card mb-6 p-3 text-muted-foreground">
-        Jurnal ini dibuat otomatis dari <a href={origin.href} class="link">{origin.label}</a>. Untuk mengubahnya, ubah transaksi sumbernya.
+        This entry was created automatically from <a href={origin.href} class="link">{origin.label}</a>. To change it, edit the source transaction.
       </p>
     ) : !manual && entry.source === "channel_order" ? (
-      <p class="card mb-6 p-3 text-muted-foreground">Jurnal ini dibuat otomatis dari pesanan omnichannel <span class="font-mono text-xs">{entry.source_ref}</span> dan mengikuti perubahan pesanannya.</p>
+      <p class="card mb-6 p-3 text-muted-foreground">This entry was created automatically from omnichannel order <span class="font-mono text-xs">{entry.source_ref}</span> and follows changes to that order.</p>
     ) : null
   }
 
@@ -57,13 +57,13 @@ const origin =
     <Section>
       <DetailList
         items={[
-          { label: "Tanggal", value: formatDate(entry.date) },
-          { label: "Keterangan", value: entry.memo },
-          { label: "Dibuat", value: `${formatDateTime(entry.created_at)}${entry.created_by_name ? ` oleh ${entry.created_by_name}` : " oleh sistem"}` },
-          ...(entry.status === "void" ? [{ label: "Dibatalkan", value: `${formatDateTime(entry.voided_at)}${entry.void_reason ? ` · ${entry.void_reason}` : ""}` }] : []),
+          { label: "Date", value: formatDate(entry.date) },
+          { label: "Memo", value: entry.memo },
+          { label: "Created", value: `${formatDateTime(entry.created_at)}${entry.created_by_name ? ` by ${entry.created_by_name}` : " by the system"}` },
+          ...(entry.status === "void" ? [{ label: "Voided", value: `${formatDateTime(entry.voided_at)}${entry.void_reason ? ` · ${entry.void_reason}` : ""}` }] : []),
         ]}
       />
     </Section>
-    <Section title="Baris jurnal" flush><JournalLines entry={entry} bare /></Section>
+    <Section title="Journal lines" flush><JournalLines entry={entry} bare /></Section>
   </div>
 </App>

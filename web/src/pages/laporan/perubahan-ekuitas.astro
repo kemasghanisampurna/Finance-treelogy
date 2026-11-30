@@ -15,22 +15,22 @@ const opening = data.accounts.reduce((s, a) => s + a.opening, 0) + data.profit_o
 const closing = data.accounts.reduce((s, a) => s + a.closing, 0) + data.profit_opening + data.profit_period;
 const csvRows = [
   ...data.accounts.map((a) => ({ name: `${a.code} ${a.name}`, opening: a.opening, increase: a.increase, decrease: a.decrease, closing: a.closing })),
-  { name: "Laba ditahan (belum ditutup)", opening: data.profit_opening, increase: 0, decrease: 0, closing: data.profit_opening },
-  { name: "Laba bersih periode ini", opening: 0, increase: Math.max(data.profit_period, 0), decrease: Math.max(-data.profit_period, 0), closing: data.profit_period },
+  { name: "Retained earnings (not yet closed)", opening: data.profit_opening, increase: 0, decrease: 0, closing: data.profit_opening },
+  { name: "Net profit for this period", opening: 0, increase: Math.max(data.profit_period, 0), decrease: Math.max(-data.profit_period, 0), closing: data.profit_period },
 ];
 ---
 
-<App title="Perubahan ekuitas">
+<App title="Statement of changes in equity">
   <Report
-    title="Laporan Perubahan Ekuitas"
+    title="Statement of changes in equity"
     period={describeRange(range)}
     narrow
-    description="Pergerakan modal dan laba dalam periode: saldo awal, penambahan, pengurangan, dan saldo akhir."
-    csv={{ columns: [{ key: "name", label: "Komponen" }, { key: "opening", label: "Saldo awal" }, { key: "increase", label: "Penambahan" }, { key: "decrease", label: "Pengurangan" }, { key: "closing", label: "Saldo akhir" }], rows: csvRows }}
+    description="Movements in capital and earnings over the period: opening balance, increases, decreases and closing balance."
+    csv={{ columns: [{ key: "name", label: "Component" }, { key: "opening", label: "Opening balance" }, { key: "increase", label: "Increase" }, { key: "decrease", label: "Decrease" }, { key: "closing", label: "Closing balance" }], rows: csvRows }}
   >
     <Filters slot="controls" range={range} />
     <table class="tbl tbl-tight">
-      <thead><tr><th>Komponen</th><th class="right">Saldo awal</th><th class="right">Penambahan</th><th class="right">Pengurangan</th><th class="right">Saldo akhir</th></tr></thead>
+      <thead><tr><th>Component</th><th class="right">Opening balance</th><th class="right">Increase</th><th class="right">Decrease</th><th class="right">Closing balance</th></tr></thead>
       <tbody>
         {data.accounts.map((a) => (
           <tr>
@@ -42,19 +42,19 @@ const csvRows = [
           </tr>
         ))}
         <tr>
-          <td>Laba ditahan (belum ditutup ke modal)</td>
+          <td>Retained earnings (not yet closed to capital)</td>
           <td class="right"><Money value={data.profit_opening} parens /></td><td class="right">–</td><td class="right">–</td>
           <td class="right"><Money value={data.profit_opening} parens /></td>
         </tr>
         <tr>
-          <td>Laba bersih periode ini</td>
+          <td>Net profit for this period</td>
           <td class="right">–</td>
           <td class="right"><Money value={Math.max(data.profit_period, 0)} dash /></td>
           <td class="right"><Money value={Math.max(-data.profit_period, 0)} dash /></td>
           <td class="right"><Money value={data.profit_period} parens /></td>
         </tr>
       </tbody>
-      <tfoot><tr><td>Total ekuitas</td><td class="right"><Money value={opening} parens /></td><td /><td /><td class="right"><Money value={closing} parens /></td></tr></tfoot>
+      <tfoot><tr><td>Total equity</td><td class="right"><Money value={opening} parens /></td><td /><td /><td class="right"><Money value={closing} parens /></td></tr></tfoot>
     </table>
   </Report>
 </App>

@@ -12,9 +12,9 @@ type Row = { section: "operating" | "investing" | "financing"; category: string;
 const range = rangeOf(Astro.url);
 const data = await query<{ rows: Row[]; opening: number; closing: number }>(Astro.locals, "reports.cash_flow", { from: range.from, to: range.to });
 const sections = [
-  { key: "operating", name: "Arus kas dari aktivitas operasional" },
-  { key: "investing", name: "Arus kas dari aktivitas investasi" },
-  { key: "financing", name: "Arus kas dari aktivitas pendanaan" },
+  { key: "operating", name: "Cash flow from operating activities" },
+  { key: "investing", name: "Cash flow from investing activities" },
+  { key: "financing", name: "Cash flow from financing activities" },
 ].map((section) => {
   const rows = data.rows.filter((row) => row.section === section.key);
   return { ...section, rows, total: round(rows.reduce((s, r) => s + r.amount, 0), 2) };
@@ -24,13 +24,13 @@ const q = `?dari=${range.from}&sampai=${range.to}`;
 const csv = data.rows.map((r) => ({ aktivitas: sections.find((s) => s.key === r.section)?.name, kelompok: r.category_name, kode: r.code, akun: r.name, jumlah: r.amount }));
 ---
 
-<App title="Arus kas">
+<App title="Cash flow">
   <Report
-    title="Laporan Arus Kas"
+    title="Cash flow"
     period={describeRange(range)}
-    description="Metode langsung: setiap kas masuk dan keluar dikelompokkan menurut akun lawannya."
+    description="Direct method: every cash receipt and payment is grouped by its contra account."
     narrow
-    csv={{ columns: [{ key: "aktivitas", label: "Aktivitas" }, { key: "kelompok", label: "Kelompok" }, { key: "kode", label: "Kode" }, { key: "akun", label: "Akun" }, { key: "jumlah", label: "Jumlah" }], rows: csv }}
+    csv={{ columns: [{ key: "aktivitas", label: "Activity" }, { key: "kelompok", label: "Group" }, { key: "kode", label: "Code" }, { key: "akun", label: "Account" }, { key: "jumlah", label: "Amount" }], rows: csv }}
   >
     <Filters slot="controls" range={range} />
     <table class="tbl tbl-tight">
@@ -46,18 +46,18 @@ const csv = data.rows.map((r) => ({ aktivitas: sections.find((s) => s.key === r.
                 </tr>
               ))
             ) : (
-              <tr><td colspan="2" class="pl-6! text-muted-foreground">Tidak ada arus kas</td></tr>
+              <tr><td colspan="2" class="pl-6! text-muted-foreground">No cash flow</td></tr>
             )}
-            <tr class="font-medium"><td>Kas bersih dari aktivitas ini</td><td class="right"><Money value={section.total} parens /></td></tr>
+            <tr class="font-medium"><td>Net cash from this activity</td><td class="right"><Money value={section.total} parens /></td></tr>
           </tbody>
         ))
       }
       <tfoot>
-        <tr><td>Kenaikan (penurunan) kas</td><td class="right"><Money value={net} parens /></td></tr>
-        <tr class="font-normal"><td>Kas dan bank awal periode</td><td class="right"><Money value={data.opening} parens /></td></tr>
-        <tr class="text-base"><td>Kas dan bank akhir periode</td><td class="right"><Money value={data.closing} parens prefix /></td></tr>
+        <tr><td>Net increase (decrease) in cash</td><td class="right"><Money value={net} parens /></td></tr>
+        <tr class="font-normal"><td>Cash and bank at the beginning of the period</td><td class="right"><Money value={data.opening} parens /></td></tr>
+        <tr class="text-base"><td>Cash and bank at the end of the period</td><td class="right"><Money value={data.closing} parens prefix /></td></tr>
       </tfoot>
     </table>
-    {round(data.opening + net - data.closing, 2) !== 0 ? <p slot="footer" class="border-t p-4 text-negative">Arus kas tidak menjelaskan seluruh perubahan saldo kas. Hubungi pengembang.</p> : null}
+    {round(data.opening + net - data.closing, 2) !== 0 ? <p slot="footer" class="border-t p-4 text-negative">The cash flow does not explain the whole change in the cash balance. Contact the developer.</p> : null}
   </Report>
 </App>

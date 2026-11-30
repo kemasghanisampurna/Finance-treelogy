@@ -78,7 +78,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (unavailable) {
     return finish(
-      new Response("Layanan data sedang tidak dapat dihubungi. Muat ulang halaman sebentar lagi.", {
+      new Response("The data service cannot be reached right now. Reload the page in a moment.", {
         status: 503,
         headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "5" },
       }),

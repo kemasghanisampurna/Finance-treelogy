@@ -3,12 +3,12 @@ import { RecoverForm } from "@/islands/AuthForms";
 import Auth from "@/layouts/Auth.astro";
 ---
 
-<Auth title="Atur kata sandi">
+<Auth title="Set password">
   <div class="space-y-6">
     <div class="space-y-1.5">
-      <h1 class="text-2xl font-semibold tracking-tight">Atur kata sandi</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">Set password</h1>
       <p class="text-muted-foreground">
-        Buat kata sandi untuk akun Anda. Link dari email hanya bisa dipakai sekali dan berlaku satu jam.
+        Create a password for your account. The link in the email can be used only once and is valid for one hour.
       </p>
     </div>
     <RecoverForm client:only="react" />

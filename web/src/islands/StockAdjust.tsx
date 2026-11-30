@@ -33,7 +33,7 @@ export default function StockAdjust({ rows, today }: { rows: ProductRow[]; today
   async function submit(event: SubmitLike) {
     event.preventDefault();
     setError(null);
-    if (changes.length === 0) return setError("Belum ada stok yang berbeda dari catatan.");
+    if (changes.length === 0) return setError("No counted stock differs from the books yet.");
     setPending(true);
     const result = await write("inventory.adjust", { date, memo, mode, lines: changes.map((item) => ({ product_id: item.row.product_id, qty: item.diff })) });
     if (!result.ok) {
@@ -41,7 +41,7 @@ export default function StockAdjust({ rows, today }: { rows: ProductRow[]; today
       setPending(false);
       return;
     }
-    toast.success(mode === "opening" ? "Stok awal tercatat." : "Penyesuaian stok tersimpan.");
+    toast.success(mode === "opening" ? "Opening stock recorded." : "Stock adjustment saved.");
     await go("/produk");
   }
 
@@ -49,19 +49,19 @@ export default function StockAdjust({ rows, today }: { rows: ProductRow[]; today
     <form onSubmit={submit} className="space-y-6" noValidate>
       <section className="card grid gap-4 p-4 md:grid-cols-4">
         <div className="space-y-1.5 md:col-span-2">
-          <Label htmlFor="sa-mode">Jenis</Label>
+          <Label htmlFor="sa-mode">Type</Label>
           <select id="sa-mode" className="field" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-            <option value="adjustment">Stok opname (selisihnya dijurnal ke Penyesuaian Persediaan)</option>
-            <option value="opening">Stok awal (hanya jumlah; nilainya diisi lewat Saldo Awal)</option>
+            <option value="adjustment">Stock count (the difference is posted to Inventory adjustment)</option>
+            <option value="opening">Opening stock (quantities only; the value comes from Opening balances)</option>
           </select>
         </div>
-        <div className="space-y-1.5"><Label htmlFor="sa-date">Tanggal</Label><Input id="sa-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label htmlFor="sa-memo">Catatan</Label><Input id="sa-memo" value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={200} placeholder="Mis. Opname November" /></div>
+        <div className="space-y-1.5"><Label htmlFor="sa-date">Date</Label><Input id="sa-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <div className="space-y-1.5"><Label htmlFor="sa-memo">Memo</Label><Input id="sa-memo" value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={200} placeholder="E.g. November stock count" /></div>
       </section>
 
       <section className="card overflow-x-auto">
         <table className="tbl min-w-[720px]">
-          <thead><tr><th>SKU</th><th>Nama</th><th className="right">Stok di buku</th><th className="right w-36">Stok fisik</th><th className="right">Selisih</th><th className="right">Nilai selisih</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Name</th><th className="right">Book stock</th><th className="right w-36">Counted stock</th><th className="right">Difference</th><th className="right">Difference value</th></tr></thead>
           <tbody>
             {rows.map((row) => {
               const diff = counted[row.product_id] === undefined ? 0 : counted[row.product_id] - row.qty;
@@ -70,21 +70,21 @@ export default function StockAdjust({ rows, today }: { rows: ProductRow[]; today
                   <td className="font-mono text-xs">{row.sku}</td>
                   <td className="max-w-72 truncate">{row.name}</td>
                   <td className="right num">{formatQty(row.qty)}</td>
-                  <td><NumberInput aria-label={`Stok fisik ${row.sku}`} value={counted[row.product_id] ?? row.qty} min={-1e9} onChange={(v) => setCounted((cur) => ({ ...cur, [row.product_id]: v }))} /></td>
+                  <td><NumberInput aria-label={`Counted stock ${row.sku}`} value={counted[row.product_id] ?? row.qty} min={-1e9} onChange={(v) => setCounted((cur) => ({ ...cur, [row.product_id]: v }))} /></td>
                   <td className={`right num ${diff < 0 ? "text-negative" : diff > 0 ? "text-positive" : "text-muted-foreground"}`}>{diff === 0 ? "–" : `${diff > 0 ? "+" : ""}${formatQty(diff)}`}</td>
                   <td className="right num">{diff === 0 || mode === "opening" ? "–" : formatRupiah(diff * row.unit_cost, { parens: true })}</td>
                 </tr>
               );
             })}
           </tbody>
-          {mode === "adjustment" ? <tfoot><tr><td colSpan={5}>Total nilai penyesuaian ({changes.length} produk)</td><td className="right num">{formatRupiah(value, { parens: true })}</td></tr></tfoot> : null}
+          {mode === "adjustment" ? <tfoot><tr><td colSpan={5}>Total adjustment value ({changes.length} products)</td><td className="right num">{formatRupiah(value, { parens: true })}</td></tr></tfoot> : null}
         </table>
       </section>
 
       <FormError message={error} />
       <div className="flex flex-wrap justify-end gap-2">
-        <a href="/produk" className="btn btn-outline">Batal</a>
-        <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}Simpan</Button>
+        <a href="/produk" className="btn btn-outline">Cancel</a>
+        <Button type="submit" disabled={pending}>{pending ? <Spinner /> : null}Save</Button>
       </div>
     </form>
   );

@@ -36,23 +36,23 @@ const date = posting?.order_date ?? order.created_at.slice(0, 10);
 const due = channel ? addDays(date, channel.term_days) : null;
 const lineAmount = (l: Line) => (l.unit_price - l.unit_discount) * l.qty;
 const subtotal = order.lines.reduce((s, l) => s + lineAmount(l), 0);
-const status = !posting ? { label: "Belum dibukukan", tone: "muted" as const } : posting.state === "reversed" ? { label: "Dibatalkan", tone: "muted" as const } : { label: "Lunas", tone: "positive" as const };
+const status = !posting ? { label: "Not posted", tone: "muted" as const } : posting.state === "reversed" ? { label: "Void", tone: "muted" as const } : { label: "Paid", tone: "positive" as const };
 
 const details = [
-  { label: "Pelanggan", value: order.buyer || "–" },
-  { label: "Kanal", value: channel?.name ?? order.channel },
-  { label: "Tanggal transaksi", value: formatDate(date) },
-  ...(due ? [{ label: "Jatuh tempo", value: formatDate(due) }] : []),
-  { label: "Kurir / resi", value: [order.carrier, order.tracking].filter(Boolean).join(" · ") || "–" },
-  { label: "Masuk dari omnichannel", value: formatDateTime(order.created_at) },
+  { label: "Customer", value: order.buyer || "–" },
+  { label: "Channel", value: channel?.name ?? order.channel },
+  { label: "Transaction date", value: formatDate(date) },
+  ...(due ? [{ label: "Due date", value: formatDate(due) }] : []),
+  { label: "Courier / tracking no.", value: [order.carrier, order.tracking].filter(Boolean).join(" · ") || "–" },
+  { label: "Received from omnichannel", value: formatDateTime(order.created_at) },
 ];
 ---
 
-<App title={`Pesanan ${order.id}`}>
-  <PageHeader title={`Pesanan ${order.id}`} back={{ href: "/penjualan", label: "Penjualan" }}>
+<App title={`Order ${order.id}`}>
+  <PageHeader title={`Order ${order.id}`} back={{ href: "/penjualan", label: "Sales" }}>
     <span slot="title-extra" class="ml-3 align-middle"><Badge tone={status.tone}>{status.label}</Badge></span>
     <Fragment slot="actions">
-      <button type="button" class="btn btn-outline" onclick="window.print()">Cetak</button>
+      <button type="button" class="btn btn-outline" onclick="window.print()">Print</button>
     </Fragment>
   </PageHeader>
 
@@ -60,14 +60,14 @@ const details = [
     <Section><DetailList items={details} /></Section>
 
     {channel ? (
-      <Section title="Tag">
+      <Section title="Tags">
         <span class="rounded-md bg-muted px-2 py-0.5 text-sm">{channel.name}</span>
       </Section>
     ) : null}
 
-    <Section title="Rincian" flush>
+    <Section title="Details" flush>
       <table class="tbl">
-        <thead><tr><th>Produk</th><th class="right">Qty</th><th class="right">Harga satuan</th><th class="right">Diskon</th><th class="right">Jumlah</th></tr></thead>
+        <thead><tr><th>Product</th><th class="right">Qty</th><th class="right">Unit price</th><th class="right">Discount</th><th class="right">Amount</th></tr></thead>
         <tbody>
           {order.lines.map((l) => (
             <tr>
@@ -84,26 +84,26 @@ const details = [
       </table>
       <dl slot="footer" class="ml-auto w-full max-w-xs space-y-1.5 border-t p-4 sm:border-t-0">
         <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Subtotal</dt><dd><Money value={subtotal} prefix /></dd></div>
-        {order.shipping > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Ongkos kirim</dt><dd><Money value={order.shipping} prefix /></dd></div> : null}
+        {order.shipping > 0 ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Shipping</dt><dd><Money value={order.shipping} prefix /></dd></div> : null}
         <div class="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd><Money value={posting?.gross ?? subtotal + order.shipping} prefix /></dd></div>
-        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Sisa tagihan</dt><dd><Money value={0} prefix /></dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Balance due</dt><dd><Money value={0} prefix /></dd></div>
       </dl>
     </Section>
 
-    <Section title="Pembukuan">
+    <Section title="Bookkeeping">
       <ul class="space-y-1.5">
         <li>
           {posting?.entry_id ? (
-            <>Jurnal penjualan: <a href={`/jurnal/${posting.entry_id}`} class="rowlink">lihat jurnal</a>{posting.state === "reversed" ? " (sudah dibalik karena pesanan batal)" : ""}</>
+            <>Sales journal entry: <a href={`/jurnal/${posting.entry_id}`} class="rowlink">view journal entry</a>{posting.state === "reversed" ? " (reversed because the order was cancelled)" : ""}</>
           ) : (
-            "Belum dibukukan: pesanan dibukukan setelah dibayar dan tanggalnya mulai pembukuan."
+            "Not posted: orders are posted once they are paid and dated on or after the books start date."
           )}
         </li>
         <li>
           {posting?.settlement_id ? (
-            <>Dana dari {channel?.name ?? "kanal"} sudah cair: <a href={`/penjualan/pencairan/${posting.settlement_id}`} class="rowlink">lihat pencairan</a></>
+            <>Funds from {channel?.name ?? "the channel"} have been paid out: <a href={`/penjualan/pencairan/${posting.settlement_id}`} class="rowlink">view payout</a></>
           ) : posting?.state === "posted" ? (
-            `Dana masih ditahan ${channel?.name ?? "kanal"} sampai pencairan dicatat.`
+            `Funds are still held by ${channel?.name ?? "the channel"} until a payout is recorded.`
           ) : null}
         </li>
       </ul>

@@ -27,9 +27,9 @@ const me = Astro.locals.me;
 const locked = Boolean(me.lockDate) && s.date <= me.lockDate!;
 ---
 
-<App title={`Pencairan ${s.settle_no}`}>
-  <PageHeader title={`Pencairan ${s.settle_no}`} back={{ href: "/penjualan?tab=pencairan", label: "Pencairan" }}>
-    <span slot="title-extra" class="ml-3 align-middle">{s.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : <Badge tone="positive">Tercatat</Badge>}</span>
+<App title={`Payout ${s.settle_no}`}>
+  <PageHeader title={`Payout ${s.settle_no}`} back={{ href: "/penjualan?tab=pencairan", label: "Payouts" }}>
+    <span slot="title-extra" class="ml-3 align-middle">{s.status === "void" ? <Badge tone="muted">Void</Badge> : <Badge tone="positive">Posted</Badge>}</span>
     {
       canWrite(me.role) && s.status === "posted" && !locked ? (
         <ConfirmButton
@@ -37,46 +37,46 @@ const locked = Boolean(me.lockDate) && s.date <= me.lockDate!;
           client:idle
           op="settlement.void"
           args={{ id: s.id }}
-          label="Batalkan"
-          title={`Batalkan pencairan ${s.settle_no}?`}
-          description="Jurnalnya dibatalkan, piutang kanal kembali bertambah, dan pesanan yang ditandai menjadi belum dicairkan lagi."
-          confirmLabel="Ya, batalkan"
+          label="Void"
+          title={`Void payout ${s.settle_no}?`}
+          description="Its journal entry is voided, the channel receivable goes back up, and the marked orders become unpaid out again."
+          confirmLabel="Yes, void"
           withReason
-          success={`Pencairan ${s.settle_no} dibatalkan.`}
+          success={`Payout ${s.settle_no} voided.`}
         />
       ) : null
     }
   </PageHeader>
 
-  {s.status === "void" && s.void_reason ? <p class="card mb-6 p-3 text-muted-foreground">Alasan pembatalan: {s.void_reason}</p> : null}
+  {s.status === "void" && s.void_reason ? <p class="card mb-6 p-3 text-muted-foreground">Void reason: {s.void_reason}</p> : null}
 
   <div class="space-y-6">
     <Section>
       <DetailList
         items={[
-          { label: "Kanal", value: s.channel_name },
-          { label: "Tanggal dana masuk", value: formatDate(s.date) },
-          { label: "Masuk ke", value: s.cash_account_name },
-          { label: "No. referensi", value: s.reference },
-          { label: "Pesanan yang ditandai", value: `${formatAmount(s.orders.count)} pesanan · ${formatRupiah(s.orders.gross)}` },
-          { label: "Dicatat", value: formatDateTime(s.created_at) },
-          { label: "Catatan", value: s.memo },
+          { label: "Channel", value: s.channel_name },
+          { label: "Date received", value: formatDate(s.date) },
+          { label: "Deposit to", value: s.cash_account_name },
+          { label: "Reference no.", value: s.reference },
+          { label: "Marked orders", value: `${formatAmount(s.orders.count)} ${s.orders.count === 1 ? "order" : "orders"} · ${formatRupiah(s.orders.gross)}` },
+          { label: "Recorded", value: formatDateTime(s.created_at) },
+          { label: "Memo", value: s.memo },
         ]}
       />
     </Section>
 
-    <Section title="Rincian" flush>
+    <Section title="Breakdown" flush>
       <table class="tbl">
         <tbody>
-          <tr><td>Dana diterima di rekening</td><td class="right"><Money value={s.net_amount} prefix /></td></tr>
+          <tr><td>Funds received in account</td><td class="right"><Money value={s.net_amount} prefix /></td></tr>
           {s.fees.map((fee) => (
-            <tr><td>{fee.description || "Potongan"} <span class="text-muted-foreground">· {fee.account_name}</span></td><td class="right"><Money value={fee.amount} prefix /></td></tr>
+            <tr><td>{fee.description || "Deduction"} <span class="text-muted-foreground">· {fee.account_name}</span></td><td class="right"><Money value={fee.amount} prefix /></td></tr>
           ))}
         </tbody>
-        <tfoot><tr><td>Nilai penjualan yang dilunasi</td><td class="right"><Money value={s.gross_amount} prefix /></td></tr></tfoot>
+        <tfoot><tr><td>Sales amount settled</td><td class="right"><Money value={s.gross_amount} prefix /></td></tr></tfoot>
       </table>
     </Section>
 
-    <Section title="Jurnal" flush><JournalLines entry={s.journal} /></Section>
+    <Section title="Journal entry" flush><JournalLines entry={s.journal} /></Section>
   </div>
 </App>

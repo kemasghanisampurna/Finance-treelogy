@@ -94,7 +94,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/hooks/cache", post(cache_hook))
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(ready))
-        .fallback(|| async { AppError::UnknownOperation("alamat ini".to_owned()) })
+        .fallback(|| async { AppError::UnknownOperation("this address".to_owned()) })
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::GATEWAY_TIMEOUT,
@@ -123,7 +123,7 @@ async fn csrf_layer(request: Request, next: Next) -> Response {
     let safe = request.method() == Method::GET || request.method() == Method::HEAD;
     let marked = request.headers().get(CSRF_HEADER).is_some_and(|v| v == CSRF_VALUE);
     if !safe && !marked {
-        return AppError::Forbidden("Permintaan ditolak (pemeriksaan asal permintaan).".to_owned()).into_response();
+        return AppError::Forbidden("Request refused (request origin check).".to_owned()).into_response();
     }
     next.run(request).await
 }
@@ -219,9 +219,9 @@ fn find_op(name: &str, write: bool) -> Result<&'static ops::Op, AppError> {
         return Ok(op);
     }
     Err(AppError::BadRequest(if op.write {
-        format!("Operasi \"{name}\" mengubah data dan harus dikirim ke /api/x/{name}.")
+        format!("Operation \"{name}\" changes data and must be sent to /api/x/{name}.")
     } else {
-        format!("Operasi \"{name}\" hanya membaca data dan harus dikirim ke /api/q/{name}.")
+        format!("Operation \"{name}\" only reads data and must be sent to /api/q/{name}.")
     }))
 }
 
@@ -348,9 +348,7 @@ async fn batch(
 ) -> Result<Response, AppError> {
     let session = caller.require()?;
     if calls.len() > MAX_BATCH_CALLS {
-        return Err(AppError::BadRequest(
-            "Terlalu banyak operasi dalam satu permintaan.".to_owned(),
-        ));
+        return Err(AppError::BadRequest("Too many operations in one request.".to_owned()));
     }
     let mut tasks = tokio::task::JoinSet::new();
     for (key, call) in calls {
@@ -403,7 +401,7 @@ struct LoginBody {
 async fn login(State(state): State<AppState>, Json(body): Json<LoginBody>) -> Result<Response, AppError> {
     let email = body.email.trim().to_lowercase();
     if email.is_empty() || body.password.is_empty() {
-        return Err(AppError::BadRequest("Isi email dan kata sandi.".to_owned()));
+        return Err(AppError::BadRequest("Enter your email and password.".to_owned()));
     }
     let tokens = state.auth.sign_in(&email, &body.password).await?;
     let session = state.auth.verify(&tokens.access_token).await?;
@@ -484,17 +482,17 @@ async fn change_password(
 /// Returns [`AppError::Rule`] naming the first rule the password breaks.
 fn check_new_password(password: &str, confirm: &str) -> Result<(), AppError> {
     if password.chars().count() < 10 {
-        return Err(AppError::Rule("Kata sandi minimal 10 karakter.".to_owned()));
+        return Err(AppError::Rule("Password must be at least 10 characters.".to_owned()));
     }
     let has_letter = password.chars().any(|c| c.is_ascii_alphabetic());
     let has_digit = password.chars().any(|c| c.is_ascii_digit());
     if !has_letter || !has_digit {
         return Err(AppError::Rule(
-            "Kata sandi harus mengandung huruf dan angka.".to_owned(),
+            "Password must contain both letters and numbers.".to_owned(),
         ));
     }
     if password != confirm {
-        return Err(AppError::Rule("Konfirmasi kata sandi tidak sama.".to_owned()));
+        return Err(AppError::Rule("The password confirmation does not match.".to_owned()));
     }
     Ok(())
 }
@@ -582,7 +580,7 @@ async fn recover(
     let token = body.token.trim();
     if !looks_like_token(token) && caller.0.is_none() {
         return Err(AppError::Rule(
-            "Link tidak lengkap. Buka lagi link dari email, atau minta link baru.".to_owned(),
+            "The link is incomplete. Open the link from the email again, or ask for a new link.".to_owned(),
         ));
     }
     check_new_password(&body.password, &body.confirm)?;
@@ -734,10 +732,10 @@ mod tests {
             Err(AppError::Rule(message)) => message,
             other => panic!("expected a rule error, got {other:?}"),
         };
-        assert!(rule("short1", "short1").contains("10 karakter"));
-        assert!(rule("onlyletterslong", "onlyletterslong").contains("huruf dan angka"));
-        assert!(rule("1234567890123", "1234567890123").contains("huruf dan angka"));
-        assert!(rule("goodpassword1", "goodpassword2").contains("Konfirmasi"));
+        assert!(rule("short1", "short1").contains("10 characters"));
+        assert!(rule("onlyletterslong", "onlyletterslong").contains("letters and numbers"));
+        assert!(rule("1234567890123", "1234567890123").contains("letters and numbers"));
+        assert!(rule("goodpassword1", "goodpassword2").contains("confirmation"));
         assert!(check_new_password("goodpassword1", "goodpassword1").is_ok());
     }
 

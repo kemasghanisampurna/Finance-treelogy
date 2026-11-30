@@ -32,21 +32,21 @@ const total = accounts.filter((a) => a.category === "cash_bank").reduce((sum, a)
 // A credit card balance is what is owed: shown as a positive debt.
 const cardDebt = -accounts.filter((a) => a.category === "credit_card").reduce((sum, a) => sum + a.balance, 0);
 const groups = [
-  { title: "Kas & Bank", rows: banks, sign: 1 },
-  { title: "Kartu Kredit", rows: cards, sign: -1 },
+  { title: "Cash & bank", rows: banks, sign: 1 },
+  { title: "Credit cards", rows: cards, sign: -1 },
 ].filter((g) => g.rows.length > 0);
 ---
 
-<App title="Kas & Bank">
-  <PageHeader title="Kas & Bank">
+<App title="Cash & bank">
+  <PageHeader title="Cash & bank">
     <Fragment slot="actions">
       {
         writable ? (
           <>
-            <a href="/akun?baru=cash_bank" class="btn btn-outline">Buat akun baru</a>
-            <a href="/kas-bank/transfer/baru" class="btn btn-outline"><ArrowLeftRightIcon aria-hidden="true" />Transfer uang</a>
-            <a href="/kas-bank/kirim-uang/baru" class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Kirim uang</a>
-            <a href="/kas-bank/terima-uang/baru" class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Terima uang</a>
+            <a href="/akun?baru=cash_bank" class="btn btn-outline">Create new account</a>
+            <a href="/kas-bank/transfer/baru" class="btn btn-outline"><ArrowLeftRightIcon aria-hidden="true" />Transfer funds</a>
+            <a href="/kas-bank/kirim-uang/baru" class="btn btn-outline"><ArrowUpRightIcon aria-hidden="true" />Pay money</a>
+            <a href="/kas-bank/terima-uang/baru" class="btn btn-primary"><ArrowDownLeftIcon aria-hidden="true" />Receive money</a>
           </>
         ) : null
       }
@@ -54,12 +54,12 @@ const groups = [
   </PageHeader>
 
   <div class="mb-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <StatCard label="Piutang 30 hari ke depan" value={formatRupiah(outlook.receivable)} hint={`${outlook.receivable_count} faktur`} tone="positive" href="/penjualan?status=unpaid" />
-    <StatCard label="Hutang 30 hari ke depan" value={formatRupiah(outlook.payable)} hint={`${outlook.payable_count} tagihan & biaya`} tone="negative" href="/laporan/umur-hutang" />
-    <StatCard label="Saldo kas & bank" value={formatRupiah(total)} hint={`${accounts.filter((a) => a.category === "cash_bank").length} rekening`} tone={total < 0 ? "negative" : "info"} />
-    <StatCard label="Saldo kartu kredit" value={formatRupiah(cardDebt)} hint={`${accounts.filter((a) => a.category === "credit_card").length} kartu`} tone="info" />
+    <StatCard label="Receivables, next 30 days" value={formatRupiah(outlook.receivable)} hint={`${outlook.receivable_count} ${outlook.receivable_count === 1 ? "invoice" : "invoices"}`} tone="positive" href="/penjualan?status=unpaid" />
+    <StatCard label="Payables, next 30 days" value={formatRupiah(outlook.payable)} hint={`${outlook.payable_count} bills & expenses`} tone="negative" href="/laporan/umur-hutang" />
+    <StatCard label="Cash & bank balance" value={formatRupiah(total)} hint={`${accounts.filter((a) => a.category === "cash_bank").length} accounts`} tone={total < 0 ? "negative" : "info"} />
+    <StatCard label="Credit card balance" value={formatRupiah(cardDebt)} hint={`${accounts.filter((a) => a.category === "credit_card").length} cards`} tone="info" />
   </div>
-  <p class="mb-6 text-right text-xs text-muted-foreground">Saldo per {formatDate(todayISO())}, kecuali disebutkan lain.</p>
+  <p class="mb-6 text-right text-xs text-muted-foreground">Balances as of {formatDate(todayISO())} unless stated otherwise.</p>
 
   <Section flush>
     <Fragment slot="actions">
@@ -72,15 +72,15 @@ const groups = [
         <span class:list={["relative inline-block h-4 w-7 rounded-full transition-colors", showArchived ? "bg-primary" : "bg-muted-foreground/30"]}>
           <span class:list={["absolute top-0.5 size-3 rounded-full bg-white transition-all", showArchived ? "left-3.5" : "left-0.5"]} />
         </span>
-        Tampilkan akun arsip
+        Show archived accounts
       </a>
-      <a href="/daftar-lain/transaksi?jenis=kas" class="btn btn-ghost btn-sm">Semua transaksi kas & bank</a>
+      <a href="/daftar-lain/transaksi?jenis=kas" class="btn btn-ghost btn-sm">All cash & bank transactions</a>
     </Fragment>
     {
       groups.length > 0 ? (
         <table class="tbl">
           <thead>
-            <tr><th class="w-32">Kode akun</th><th>Nama akun</th><th class="right">Saldo rekening koran</th><th class="right">Saldo di Finance</th><th><span class="sr-only">Tindakan</span></th></tr>
+            <tr><th class="w-32">Account code</th><th>Account name</th><th class="right">Statement balance</th><th class="right">Balance in Finance</th><th><span class="sr-only">Actions</span></th></tr>
           </thead>
           {groups.map((group) => (
             <tbody>
@@ -88,7 +88,7 @@ const groups = [
               {group.rows.map((a) => (
                 <tr class={a.is_active ? undefined : "text-muted-foreground"}>
                   <td><a href={`/kas-bank/${a.account_id}`} class="rowlink font-mono text-xs">{a.code}</a></td>
-                  <td><a href={`/kas-bank/${a.account_id}`} class="rowlink">{a.name}</a>{a.is_active ? null : <span class="ml-2 text-xs">(arsip)</span>}</td>
+                  <td><a href={`/kas-bank/${a.account_id}`} class="rowlink">{a.name}</a>{a.is_active ? null : <span class="ml-2 text-xs">(archived)</span>}</td>
                   <td class="right">
                     {a.statement_balance === null ? "–" : (
                       <>
@@ -99,8 +99,8 @@ const groups = [
                   </td>
                   <td class="right"><Money value={group.sign * a.balance} parens tone={group.sign * a.balance < 0 ? "negative" : "default"} /></td>
                   <td class="right whitespace-nowrap">
-                    {writable && group.sign === 1 ? <a href={`/kas-bank/${a.account_id}/rekonsiliasi`} class="btn btn-outline btn-sm">Rekonsiliasi</a> : null}
-                    <a href={`/kas-bank/${a.account_id}`} class="btn btn-ghost btn-sm">Mutasi</a>
+                    {writable && group.sign === 1 ? <a href={`/kas-bank/${a.account_id}/rekonsiliasi`} class="btn btn-outline btn-sm">Reconcile</a> : null}
+                    <a href={`/kas-bank/${a.account_id}`} class="btn btn-ghost btn-sm">Transactions</a>
                   </td>
                 </tr>
               ))}
@@ -108,7 +108,7 @@ const groups = [
           ))}
         </table>
       ) : (
-        <EmptyState title="Belum ada rekening" description="Tambahkan akun kas, bank, atau kartu kredit dari Daftar Akun.">
+        <EmptyState title="No accounts yet" description="Add a cash, bank or credit card account from the Chart of accounts.">
           <LandmarkIcon slot="icon" aria-hidden="true" />
         </EmptyState>
       )

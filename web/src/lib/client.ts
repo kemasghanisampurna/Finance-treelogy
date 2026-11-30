@@ -14,13 +14,13 @@ async function send<T>(path: string, body: unknown): Promise<Result<T>> {
       body: JSON.stringify(body ?? {}),
     });
   } catch {
-    return { ok: false, error: "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi." };
+    return { ok: false, error: "Could not reach the server. Check your connection and try again." };
   }
   if (response.status === 401) {
     // The session ended in another tab or expired: back to sign-in, then return here.
     const here = window.location.pathname + window.location.search;
     window.location.assign(`/masuk?lanjut=${encodeURIComponent(here)}`);
-    return { ok: false, error: "Sesi Anda berakhir. Silakan masuk kembali." };
+    return { ok: false, error: "Your session has ended. Please sign in again." };
   }
   let payload: unknown = null;
   try {
@@ -30,7 +30,7 @@ async function send<T>(path: string, body: unknown): Promise<Result<T>> {
   }
   if (!response.ok) {
     const message = (payload as { error?: string } | null)?.error;
-    return { ok: false, error: message ?? "Terjadi kesalahan pada server. Coba lagi." };
+    return { ok: false, error: message ?? "Something went wrong on the server. Please try again." };
   }
   return { ok: true, data: payload as T };
 }

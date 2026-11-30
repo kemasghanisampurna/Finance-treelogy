@@ -31,14 +31,14 @@ export default function PaymentDialog({ direction, document, accounts, today }: 
   const [reference, setReference] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const verb = direction === "in" ? "Terima pembayaran" : "Bayar tagihan";
+  const verb = direction === "in" ? "Receive payment" : "Pay bill";
 
   async function submit(event: SubmitLike) {
     event.preventDefault();
     setError(null);
-    if (!accountId) return setError("Pilih akun kas/bank.");
-    if (amount <= 0) return setError("Isi jumlah pembayaran.");
-    if (amount > document.balance_due) return setError(`Jumlah melebihi sisa tagihan (${formatRupiah(document.balance_due)}).`);
+    if (!accountId) return setError("Choose a cash/bank account.");
+    if (amount <= 0) return setError("Enter the payment amount.");
+    if (amount > document.balance_due) return setError(`The amount exceeds the balance due (${formatRupiah(document.balance_due)}).`);
     setPending(true);
     const result = await write("payment.save", {
       direction, date, cash_account_id: accountId, reference,
@@ -46,7 +46,7 @@ export default function PaymentDialog({ direction, document, accounts, today }: 
     });
     setPending(false);
     if (!result.ok) return setError(result.error);
-    toast.success(amount >= document.balance_due ? `${document.doc_no} lunas.` : `Pembayaran ${formatRupiah(amount)} tercatat.`);
+    toast.success(amount >= document.balance_due ? `${document.doc_no} is paid.` : `Payment of ${formatRupiah(amount)} recorded.`);
     setOpen(false);
     await reload();
   }
@@ -62,33 +62,33 @@ export default function PaymentDialog({ direction, document, accounts, today }: 
             <DialogTitle>{verb}</DialogTitle>
             <DialogDescription>
               {document.doc_no}
-              {document.contact_name ? ` · ${document.contact_name}` : ""} · sisa {formatRupiah(document.balance_due)}
+              {document.contact_name ? ` · ${document.contact_name}` : ""} · balance due {formatRupiah(document.balance_due)}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="pay-date">Tanggal</Label>
+              <Label htmlFor="pay-date">Date</Label>
               <Input id="pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pay-amount">Jumlah</Label>
+              <Label htmlFor="pay-amount">Amount</Label>
               <MoneyInput id="pay-amount" value={amount} onChange={setAmount} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="pay-account">{direction === "in" ? "Setor ke" : "Bayar dari"}</Label>
-              <AccountSelect id="pay-account" accounts={accounts} categories={CASH_CATEGORIES} value={accountId} onChange={setAccountId} placeholder="Pilih akun kas/bank" />
+              <Label htmlFor="pay-account">{direction === "in" ? "Deposit to" : "Pay from"}</Label>
+              <AccountSelect id="pay-account" accounts={accounts} categories={CASH_CATEGORIES} value={accountId} onChange={setAccountId} placeholder="Choose a cash/bank account" />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="pay-ref">No. referensi</Label>
-              <Input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Opsional, mis. nomor bukti transfer" />
+              <Label htmlFor="pay-ref">Reference no.</Label>
+              <Input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Optional, e.g. transfer receipt number" />
             </div>
           </div>
           <FormError message={error} />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>Batal</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
             <Button type="submit" disabled={pending}>
               {pending ? <Spinner /> : null}
-              Simpan pembayaran
+              Save payment
             </Button>
           </DialogFooter>
         </form>

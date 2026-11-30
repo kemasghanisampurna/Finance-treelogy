@@ -24,7 +24,7 @@ const sign = (a: Account) => (a.normal_balance === "credit" ? -1 : 1);
 const csvRows = gl.accounts.flatMap((a) => {
   let running = a.opening;
   return [
-    { account: `${a.code} ${a.name}`, date: range.from, entry_no: "", description: "Saldo awal", debit: "", credit: "", balance: sign(a) * a.opening },
+    { account: `${a.code} ${a.name}`, date: range.from, entry_no: "", description: "Opening balance", debit: "", credit: "", balance: sign(a) * a.opening },
     ...a.lines.map((l) => {
       running += l.debit - l.credit;
       return { account: `${a.code} ${a.name}`, date: l.date, entry_no: l.entry_no, description: l.description, debit: l.debit, credit: l.credit, balance: sign(a) * running };
@@ -33,37 +33,37 @@ const csvRows = gl.accounts.flatMap((a) => {
 });
 ---
 
-<App title="Buku besar">
+<App title="General ledger">
   <Report
-    title="Buku Besar"
+    title="General ledger"
     period={describeRange(range)}
-    description="Semua transaksi per akun beserta saldo berjalannya. Saldo dibaca menurut sisi normal akun."
+    description="Every transaction per account with its running balance. Balances read in each account's normal direction."
     csv={{
-      columns: [{ key: "account", label: "Akun" }, { key: "date", label: "Tanggal" }, { key: "entry_no", label: "No. jurnal" }, { key: "description", label: "Keterangan" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Kredit" }, { key: "balance", label: "Saldo" }],
+      columns: [{ key: "account", label: "Account" }, { key: "date", label: "Date" }, { key: "entry_no", label: "Entry no." }, { key: "description", label: "Description" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Credit" }, { key: "balance", label: "Balance" }],
       rows: csvRows,
     }}
   >
     <Filters slot="controls" range={range}>
-      <select name="akun" class="field w-56" aria-label="Akun">
-        <option value="">Semua akun</option>
+      <select name="akun" class="field w-56" aria-label="Account">
+        <option value="">All accounts</option>
         {accounts.map((a) => <option value={a.id} selected={a.id === accountId}>{a.code} {a.name}</option>)}
       </select>
     </Filters>
     {gl.truncated ? (
       <p class="border-b bg-muted/50 px-4 py-2 text-muted-foreground" data-print="hide">
-        Periode ini memuat lebih dari 3.000 baris; yang tampil adalah 3.000 baris pertama. Pilih satu akun atau persempit periode untuk melihat semuanya.
+        This period has more than 3,000 rows; only the first 3,000 are shown. Pick one account or narrow the period to see them all.
       </p>
     ) : null}
     {
       gl.accounts.length > 0 ? (
         <table class="tbl tbl-tight">
-          <thead><tr><th>Tanggal</th><th>No. jurnal</th><th>Keterangan</th><th class="right">Debit</th><th class="right">Kredit</th><th class="right">Saldo</th></tr></thead>
+          <thead><tr><th>Date</th><th>Entry no.</th><th>Description</th><th class="right">Debit</th><th class="right">Credit</th><th class="right">Balance</th></tr></thead>
           {gl.accounts.map((a) => {
             let running = a.opening;
             return (
               <tbody>
                 <tr class="bg-muted/40 font-medium"><td colspan="6"><a href={`/akun/${a.account_id}`} class="hover:underline"><span class="font-mono text-xs text-muted-foreground">{a.code}</span> {a.name}</a></td></tr>
-                <tr class="text-muted-foreground"><td>{formatDate(range.from)}</td><td /><td>Saldo awal</td><td /><td /><td class="right"><Money value={sign(a) * a.opening} parens /></td></tr>
+                <tr class="text-muted-foreground"><td>{formatDate(range.from)}</td><td /><td>Opening balance</td><td /><td /><td class="right"><Money value={sign(a) * a.opening} parens /></td></tr>
                 {a.lines.map((l) => {
                   running += l.debit - l.credit;
                   return (
@@ -77,13 +77,13 @@ const csvRows = gl.accounts.flatMap((a) => {
                     </tr>
                   );
                 })}
-                <tr class="font-medium"><td colspan="3">Saldo akhir {a.code}</td><td class="right"><Money value={a.debit} /></td><td class="right"><Money value={a.credit} /></td><td class="right"><Money value={sign(a) * a.closing} parens /></td></tr>
+                <tr class="font-medium"><td colspan="3">Closing balance {a.code}</td><td class="right"><Money value={a.debit} /></td><td class="right"><Money value={a.credit} /></td><td class="right"><Money value={sign(a) * a.closing} parens /></td></tr>
               </tbody>
             );
           })}
         </table>
       ) : (
-        <p class="p-8 text-center text-muted-foreground">Tidak ada transaksi pada periode ini.</p>
+        <p class="p-8 text-center text-muted-foreground">No transactions in this period.</p>
       )
     }
   </Report>

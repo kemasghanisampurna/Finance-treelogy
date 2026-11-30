@@ -5,15 +5,15 @@ import Auth from "@/layouts/Auth.astro";
 const next = Astro.url.searchParams.get("lanjut") ?? "";
 ---
 
-<Auth title="Masuk">
+<Auth title="Sign in">
   <div class="space-y-6">
     <div class="space-y-1.5">
-      <h1 class="text-2xl font-semibold tracking-tight">Masuk</h1>
-      <p class="text-muted-foreground">Gunakan akun yang dibuatkan admin finance untuk Anda.</p>
+      <h1 class="text-2xl font-semibold tracking-tight">Sign in</h1>
+      <p class="text-muted-foreground">Use the account your finance admin created for you.</p>
     </div>
     <LoginForm client:load next={next} />
     <p class="text-xs text-muted-foreground">
-      Belum punya akun atau lupa kata sandi? Minta pemilik atau admin mengatur ulang dari menu Pengaturan → Pengguna.
+      No account yet, or forgot your password? Ask the owner or an admin to reset it from Settings → Users.
     </p>
   </div>
 </Auth>

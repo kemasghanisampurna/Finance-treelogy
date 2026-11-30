@@ -14,4 +14,4 @@ const overdue = (status === "open" || status === "partial") && Boolean(dueDate) 
 const meta = DOC_STATUS[status];
 ---
 
-{overdue ? <Badge tone="negative">Jatuh tempo</Badge> : <Badge tone={meta.tone}>{meta.label}</Badge>}
+{overdue ? <Badge tone="negative">Overdue</Badge> : <Badge tone={meta.tone}>{meta.label}</Badge>}

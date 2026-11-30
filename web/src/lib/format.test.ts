@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  addMonths, endOfMonth, formatAmount, formatDate, formatRupiah, parseAmount, presetRange, rangeFromParams,
+  addMonths, describeRange, endOfMonth, formatAmount, formatDate, formatDateShort, formatMonth, formatRupiah, parseAmount,
+  presetRange, rangeFromParams,
 } from "./format";
 
 describe("money", () => {
@@ -33,6 +34,10 @@ describe("dates", () => {
     expect(endOfMonth("2026-02-10")).toBe("2026-02-28");
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
     expect(formatDate("2026-11-27")).toBe("27 Nov 2026");
+    expect(formatDate("2026-09-01")).toBe("1 Sep 2026");
+    expect(formatDateShort("2026-11-27")).toBe("27/11/2026");
+    expect(formatMonth("2026-11-27")).toBe("November 2026");
+    expect(describeRange({ from: "2026-11-01", to: "2026-11-30" })).toBe("1 Nov 2026 – 30 Nov 2026");
   });
 
   it("resolves presets and explicit ranges", () => {

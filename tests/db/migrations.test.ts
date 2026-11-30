@@ -105,10 +105,10 @@ describe("access control", () => {
       expect(await rows(db, "select * from public.fin_settings")).toEqual([]);
       await expect(
         rpc(db, "fin_save_contact", JSON.stringify({ name: "X", is_customer: true })),
-      ).rejects.toThrow(/Akses ditolak/);
-      await expect(rpc(db, "fin_channel_orders", "{}")).rejects.toThrow(/Akses ditolak/);
+      ).rejects.toThrow(/Access denied/);
+      await expect(rpc(db, "fin_channel_orders", "{}")).rejects.toThrow(/Access denied/);
       await expect(rpc(db, "fin_admin_create_user", "a@b.co", "A", "owner", "Sandi-Uji-12345")).rejects.toThrow(
-        /Akses ditolak/,
+        /Access denied/,
       );
     });
   });
@@ -121,16 +121,16 @@ describe("access control", () => {
       expect((await rows(db, "select * from public.fin_accounts")).length).toBeGreaterThan(60);
       await expect(
         rpc(db, "fin_save_contact", JSON.stringify({ name: "X", is_customer: true })),
-      ).rejects.toThrow(/tidak diizinkan/);
+      ).rejects.toThrow(/not allowed/);
     });
 
     await asUser(db, accountant, async () => {
       const id = await rpc<string>(db, "fin_save_contact", JSON.stringify({ name: "PT Uji", is_supplier: true }));
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
-      await expect(rpc(db, "fin_set_lock_date", "2026-10-31")).rejects.toThrow(/tidak diizinkan/);
+      await expect(rpc(db, "fin_set_lock_date", "2026-10-31")).rejects.toThrow(/not allowed/);
       await expect(
         rpc(db, "fin_admin_create_user", "baru@example.test", "Baru", "viewer", "Sandi-Uji-12345"),
-      ).rejects.toThrow(/tidak diizinkan/);
+      ).rejects.toThrow(/not allowed/);
     });
   });
 
@@ -175,19 +175,19 @@ describe("user management", () => {
 
   it("rejects weak passwords and duplicate e-mails", async () => {
     await expect(rpc(db, "fin_admin_create_user", "lemah@example.test", "L", "viewer", "pendek1")).rejects.toThrow(
-      /minimal 10/,
+      /at least 10/,
     );
     await createMember(db, "dobel@example.test", "viewer");
-    await expect(createMember(db, "DOBEL@example.test", "viewer")).rejects.toThrow(/sudah terdaftar/);
+    await expect(createMember(db, "DOBEL@example.test", "viewer")).rejects.toThrow(/already registered/);
   });
 
   it("never leaves the books without an active owner", async () => {
     const owner = await createMember(db, "pemilik@example.test", "owner");
     await expect(rpc(db, "fin_admin_update_member", owner, "Pemilik", "admin", true)).rejects.toThrow(
-      /minimal satu pemilik/,
+      /at least one active owner/,
     );
     await expect(rpc(db, "fin_admin_update_member", owner, "Pemilik", "owner", false)).rejects.toThrow(
-      /minimal satu pemilik/,
+      /at least one active owner/,
     );
   });
 
@@ -196,7 +196,7 @@ describe("user management", () => {
     await asUser(db, admin, async () => {
       await expect(
         rpc(db, "fin_admin_create_user", "admin2@example.test", "A", "admin", "Sandi-Uji-12345"),
-      ).rejects.toThrow(/Hanya pemilik/);
+      ).rejects.toThrow(/Only an owner/);
       const staff = await rpc<string>(
         db, "fin_admin_create_user", "staf@example.test", "Staf", "accountant", "Sandi-Uji-12345");
       expect(staff).toMatch(/^[0-9a-f-]{36}$/);
@@ -241,17 +241,17 @@ describe("backend gateway (fin__api)", () => {
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
       await expect(
         call({ sub: viewer, role: "authenticated" }, save, { p: { name: "Tidak Boleh", is_customer: true } }),
-      ).rejects.toThrow(/tidak diizinkan/);
+      ).rejects.toThrow(/not allowed/);
       await expect(
         call({ sub: stranger, role: "authenticated" }, save, { p: { name: "Tidak Boleh", is_customer: true } }),
-      ).rejects.toThrow(/Akses ditolak/);
+      ).rejects.toThrow(/Access denied/);
       // The backend role is never a trusted caller by itself…
-      await expect(call({}, "select to_jsonb(public.fin_sync_channel_sales(1))")).rejects.toThrow(/Akses ditolak/);
+      await expect(call({}, "select to_jsonb(public.fin_sync_channel_sales(1))")).rejects.toThrow(/Access denied/);
       // …only an explicit service claim is, which the backend uses for its own scheduled sync.
       expect(await call({ role: "service_role" }, "select public.fin_sync_channel_sales(1)")).toHaveProperty("processed");
     });
     const logged = await rows<{ actor: string }>(
-      db, "select actor from public.fin_audit_log where summary = 'Kontak baru Via Gateway'");
+      db, "select actor from public.fin_audit_log where summary = 'New contact Via Gateway'");
     expect(logged).toEqual([{ actor: accountant }]);
   });
 

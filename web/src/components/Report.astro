@@ -11,7 +11,7 @@ import PageHeader from "./PageHeader.astro";
 
 interface Props {
   title: string;
-  /** "1 Nov 2026 – 30 Nov 2026" or "Per 30 Nov 2026". */
+  /** "1 Nov 2026 – 30 Nov 2026" or "As of 30 Nov 2026". */
   period: string;
   description?: string;
   /** Rows for the CSV download; omit to hide the button. */
@@ -24,11 +24,11 @@ const company = Astro.locals.me.companyName;
 const filename = `${title} ${period}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 ---
 
-<PageHeader title={title} description={description} back={{ href: "/laporan", label: "Laporan" }}>
+<PageHeader title={title} description={description} back={{ href: "/laporan", label: "Reports" }}>
   <Fragment slot="actions">
     <slot name="controls" />
     {csv ? <ExportCsvButton client:idle filename={filename} columns={csv.columns} rows={csv.rows} /> : null}
-    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Cetak / PDF</button>
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Print / PDF</button>
   </Fragment>
 </PageHeader>
 

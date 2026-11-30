@@ -72,7 +72,7 @@ const barW = Math.max(3, Math.min(22, (band * 0.72) / series.length));
   </figcaption>
   <table class="sr-only">
     <caption>{title}</caption>
-    <thead><tr><th>Periode</th>{series.map((s) => <th>{s.name}</th>)}</tr></thead>
+    <thead><tr><th>Period</th>{series.map((s) => <th>{s.name}</th>)}</tr></thead>
     <tbody>
       {labels.map((label, i) => (
         <tr><th>{label}</th>{series.map((s) => <td>{formatRupiah(s.values[i] ?? 0)}</td>)}</tr>

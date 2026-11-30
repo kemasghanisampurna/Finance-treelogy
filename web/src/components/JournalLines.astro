@@ -22,13 +22,13 @@ const { entry, bare = false } = Astro.props;
           <a href={`/jurnal/${entry.id}`} class="link font-mono text-xs">{entry.entry_no}</a>
           <span>{formatDate(entry.date)}</span>
           <span>· {JOURNAL_SOURCE[entry.source] ?? entry.source}</span>
-          {entry.status === "void" ? <Badge tone="muted">Dibatalkan</Badge> : null}
+          {entry.status === "void" ? <Badge tone="muted">Void</Badge> : null}
         </p>
       )}
       <div class="overflow-x-auto">
         <table class="tbl tbl-tight">
           <thead>
-            <tr><th>Akun</th><th>Keterangan</th><th class="right">Debit</th><th class="right">Kredit</th></tr>
+            <tr><th>Account</th><th>Description</th><th class="right">Debit</th><th class="right">Credit</th></tr>
           </thead>
           <tbody>
             {entry.lines.map((line) => (
@@ -51,6 +51,6 @@ const { entry, bare = false } = Astro.props;
       </div>
     </div>
   ) : (
-    <p class="p-4 text-muted-foreground">Transaksi ini tidak memiliki jurnal.</p>
+    <p class="p-4 text-muted-foreground">This transaction has no journal entry.</p>
   )
 }

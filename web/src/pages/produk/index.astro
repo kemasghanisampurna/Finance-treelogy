@@ -30,15 +30,15 @@ const rows = (filter === "tersedia" ? stock.available : filter === "menipis" ? s
   .filter((r) => !q || r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
 ---
 
-<App title="Produk">
-  <PageHeader title="Produk" description="Daftar produk, harga pokok (HPP), dan nilai persediaan. SKU mengikuti sistem omnichannel; SKU baru yang terjual ditambahkan otomatis.">
+<App title="Products">
+  <PageHeader title="Products" description="Product list, cost of goods sold (COGS) and inventory value. SKUs follow the omnichannel system; newly sold SKUs are added automatically.">
     <Fragment slot="actions">
       {
         writable ? (
           <>
             <RecostButton client:idle from={me.booksStartDate} />
-            <a href="/produk/penyesuaian" class="btn btn-outline">Penyesuaian stok</a>
-            <a href="/produk/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Tambah produk</a>
+            <a href="/produk/penyesuaian" class="btn btn-outline">Stock adjustment</a>
+            <a href="/produk/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Add product</a>
           </>
         ) : null
       }
@@ -46,34 +46,34 @@ const rows = (filter === "tersedia" ? stock.available : filter === "menipis" ? s
   </PageHeader>
 
   <div class="mb-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <StatCard label="Stok tersedia" value={formatAmount(stock.available.length)} hint="Total produk" tone="positive" href="/produk?stok=tersedia" />
-    <StatCard label="Stok menipis" value={formatAmount(stock.low.length)} hint="Di bawah stok minimum" tone="warning" href="/produk?stok=menipis" />
-    <StatCard label="Stok habis" value={formatAmount(stock.out.length)} hint="Total produk" tone="negative" href="/produk?stok=habis" />
-    <StatCard label="Nilai persediaan" value={formatRupiah(value, { parens: true })} hint="Stok × HPP" href="/laporan/persediaan" />
+    <StatCard label="In stock" value={formatAmount(stock.available.length)} hint="Total products" tone="positive" href="/produk?stok=tersedia" />
+    <StatCard label="Low stock" value={formatAmount(stock.low.length)} hint="Below minimum stock" tone="warning" href="/produk?stok=menipis" />
+    <StatCard label="Out of stock" value={formatAmount(stock.out.length)} hint="Total products" tone="negative" href="/produk?stok=habis" />
+    <StatCard label="Inventory value" value={formatRupiah(value, { parens: true })} hint="Stock × unit cost" href="/laporan/persediaan" />
   </div>
-  <p class="mb-6 text-right text-xs text-muted-foreground">Ringkasan stok hanya untuk produk yang dilacak stoknya. Isi stok minimum di halaman produk.</p>
+  <p class="mb-6 text-right text-xs text-muted-foreground">The stock summary covers stock-tracked products only. Set the minimum stock on the product page.</p>
 
-  <nav class="mb-4 flex gap-1.5" aria-label="Produk">
-    <a href="/produk" aria-current="true" class="inline-flex h-8 items-center rounded-lg border border-primary bg-primary px-3 text-primary-foreground">Daftar produk</a>
-    <a href="/produk/penyesuaian" class="inline-flex h-8 items-center rounded-lg border bg-card px-3 text-muted-foreground hover:bg-muted hover:text-foreground">Penyesuaian stok</a>
+  <nav class="mb-4 flex gap-1.5" aria-label="Products">
+    <a href="/produk" aria-current="true" class="inline-flex h-8 items-center rounded-lg border border-primary bg-primary px-3 text-primary-foreground">Product list</a>
+    <a href="/produk/penyesuaian" class="inline-flex h-8 items-center rounded-lg border bg-card px-3 text-muted-foreground hover:bg-muted hover:text-foreground">Stock adjustment</a>
   </nav>
 
   {
     uncosted.length > 0 && writable ? (
       <p class="card mb-6 p-3 text-muted-foreground">
-        Isi kolom <span class="font-medium text-foreground">HPP per unit</span> untuk barang yang berbingkai kuning, simpan, lalu klik
-        <span class="font-medium text-foreground"> Hitung ulang HPP</span> agar penjualan yang sudah dibukukan ikut memakai harga pokok tersebut.
+        Fill in the <span class="font-medium text-foreground">Unit cost</span> column for the items outlined in yellow, save, then click
+        <span class="font-medium text-foreground"> Recalculate COGS</span> so sales already posted use that cost too.
       </p>
     ) : null
   }
 
   <Section flush>
-    <Filters slot="actions" search="Cari produk, kode, kategori…" keep={["stok"]}>
-      <select name="stok" class="field w-40" aria-label="Stok">
-        <option value="">Semua produk</option>
-        <option value="tersedia" selected={filter === "tersedia"}>Stok tersedia</option>
-        <option value="menipis" selected={filter === "menipis"}>Stok menipis</option>
-        <option value="habis" selected={filter === "habis"}>Stok habis</option>
+    <Filters slot="actions" search="Search product, code, category…" keep={["stok"]}>
+      <select name="stok" class="field w-40" aria-label="Stock">
+        <option value="">All products</option>
+        <option value="tersedia" selected={filter === "tersedia"}>In stock</option>
+        <option value="menipis" selected={filter === "menipis"}>Low stock</option>
+        <option value="habis" selected={filter === "habis"}>Out of stock</option>
       </select>
     </Filters>
     <ProductCosts client:load rows={rows} writable={writable} />

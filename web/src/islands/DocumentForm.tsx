@@ -95,7 +95,7 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
   const usesTax = lines.some((line) => line.tax_id);
   const needsCash = type === "receive_money" || type === "spend_money" || isTransfer || (type === "expense" && !payLater);
   const showDue = isInvoice || (type === "expense" && payLater);
-  const cashLabel = { receive_money: "Setor ke", spend_money: "Bayar dari", transfer: "Dari akun", expense: "Bayar dari" }[type as string] ?? "Akun kas/bank";
+  const cashLabel = { receive_money: "Deposit to", spend_money: "Pay from", transfer: "From account", expense: "Pay from" }[type as string] ?? "Cash/bank account";
 
   function patch(key: number, changes: Partial<Line>) {
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...changes } : line)));
@@ -116,9 +116,9 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
   async function submit(event: SubmitLike) {
     event.preventDefault();
     setError(null);
-    if (meta.contactLabel && isInvoice && !contactId) return setError(`Pilih ${meta.contactLabel.toLowerCase()} terlebih dahulu.`);
-    if (needsCash && !cashAccountId) return setError("Pilih akun kas/bank.");
-    if (isTransfer && amount <= 0) return setError("Isi jumlah transfer.");
+    if (meta.contactLabel && isInvoice && !contactId) return setError(`Choose a ${meta.contactLabel.toLowerCase()} first.`);
+    if (needsCash && !cashAccountId) return setError("Choose a cash/bank account.");
+    if (isTransfer && amount <= 0) return setError("Enter the transfer amount.");
 
     setPending(true);
     const result = await write<string>("document.save", {
@@ -145,7 +145,7 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
       setPending(false);
       return;
     }
-    toast.success(`${meta.label} ${initial ? "diperbarui" : "tersimpan"}.`);
+    toast.success(`${meta.label} ${initial ? "updated" : "saved"}.`);
     await go(docHref(type, result.data));
   }
 
@@ -166,13 +166,13 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
         ) : null}
 
         <div className="space-y-1.5">
-          <Label htmlFor="doc-date">Tanggal transaksi</Label>
+          <Label htmlFor="doc-date">Transaction date</Label>
           <Input id="doc-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
 
         {showDue ? (
           <div className="space-y-1.5">
-            <Label htmlFor="doc-due">Jatuh tempo</Label>
+            <Label htmlFor="doc-due">Due date</Label>
             <Input id="doc-due" type="date" value={dueDate ?? ""} min={date} onChange={(e) => setDueDate(e.target.value)} />
           </div>
         ) : null}
@@ -181,7 +181,7 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
           <div className="flex items-center gap-2.5 self-end pb-1.5 md:col-span-2 xl:col-span-4">
             <Switch id="doc-later" checked={payLater} onCheckedChange={setPayLater} />
             <Label htmlFor="doc-later" className="font-normal">
-              Bayar nanti <span className="text-muted-foreground">(dicatat sebagai hutang ke penerima)</span>
+              Pay later <span className="text-muted-foreground">(recorded as a payable to the beneficiary)</span>
             </Label>
           </div>
         ) : null}
@@ -192,7 +192,7 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
               {cashLabel}
               <span className="text-negative"> *</span>
             </Label>
-            <AccountSelect id="doc-cash" accounts={accounts} categories={cashCategories} value={cashAccountId} onChange={setCashAccountId} placeholder="Pilih akun kas/bank" />
+            <AccountSelect id="doc-cash" accounts={accounts} categories={cashCategories} value={cashAccountId} onChange={setCashAccountId} placeholder="Choose a cash/bank account" />
           </div>
         ) : null}
 
@@ -200,13 +200,13 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
           <>
             <div className="space-y-1.5 xl:col-span-2">
               <Label htmlFor="doc-to">
-                Ke akun<span className="text-negative"> *</span>
+                To account<span className="text-negative"> *</span>
               </Label>
-              <AccountSelect id="doc-to" accounts={accounts.filter((a) => a.id !== cashAccountId)} categories={cashCategories} value={toAccountId} onChange={setToAccountId} placeholder="Pilih akun tujuan" />
+              <AccountSelect id="doc-to" accounts={accounts.filter((a) => a.id !== cashAccountId)} categories={cashCategories} value={toAccountId} onChange={setToAccountId} placeholder="Choose the destination account" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="doc-amount">
-                Jumlah<span className="text-negative"> *</span>
+                Amount<span className="text-negative"> *</span>
               </Label>
               <MoneyInput id="doc-amount" value={amount} onChange={setAmount} />
             </div>
@@ -214,19 +214,19 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
         ) : null}
 
         <div className="space-y-1.5">
-          <Label htmlFor="doc-ref">No. referensi</Label>
-          <Input id="doc-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Opsional" />
+          <Label htmlFor="doc-ref">Reference no.</Label>
+          <Input id="doc-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Optional" />
         </div>
       </section>
 
       {isTransfer ? null : (
         <section className="card">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-            <h2 className="text-base font-medium">Rincian</h2>
+            <h2 className="text-base font-medium">Details</h2>
             {activeTaxes.length > 0 ? (
               <div className="flex items-center gap-2.5">
                 <Switch id="doc-incl" checked={includesTax} onCheckedChange={setIncludesTax} />
-                <Label htmlFor="doc-incl" className="font-normal">Harga termasuk pajak</Label>
+                <Label htmlFor="doc-incl" className="font-normal">Prices include tax</Label>
               </div>
             ) : null}
           </header>
@@ -234,15 +234,15 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
             <table className="tbl min-w-[860px]">
               <thead>
                 <tr>
-                  {productMode ? <th className="w-[22%]">Produk</th> : null}
-                  <th className={productMode ? "w-[18%]" : "w-[28%]"}>Akun{productMode ? "" : " *"}</th>
-                  <th>Deskripsi</th>
+                  {productMode ? <th className="w-[22%]">Product</th> : null}
+                  <th className={productMode ? "w-[18%]" : "w-[28%]"}>Account{productMode ? "" : " *"}</th>
+                  <th>Description</th>
                   {productMode ? <th className="right w-20">Qty</th> : null}
-                  <th className="right w-36">{productMode ? "Harga satuan" : "Jumlah"}</th>
-                  {productMode ? <th className="right w-20">Diskon %</th> : null}
-                  {activeTaxes.length > 0 ? <th className="w-32">Pajak</th> : null}
-                  {productMode ? <th className="right w-36">Jumlah</th> : null}
-                  <th className="w-10"><span className="sr-only">Hapus baris</span></th>
+                  <th className="right w-36">{productMode ? "Unit price" : "Amount"}</th>
+                  {productMode ? <th className="right w-20">Discount %</th> : null}
+                  {activeTaxes.length > 0 ? <th className="w-32">Tax</th> : null}
+                  {productMode ? <th className="right w-36">Amount</th> : null}
+                  <th className="w-10"><span className="sr-only">Delete line</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -253,34 +253,34 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
                     <tr key={line.key} className="align-top [&>td]:py-2">
                       {productMode ? (
                         <td>
-                          <ProductSelect aria-label={`Produk baris ${n}`} products={products} value={line.product_id} onChange={(id) => pickProduct(line.key, id)} clearable placeholder="Pilih produk" />
+                          <ProductSelect aria-label={`Product, line ${n}`} products={products} value={line.product_id} onChange={(id) => pickProduct(line.key, id)} clearable placeholder="Choose a product" />
                         </td>
                       ) : null}
                       <td>
                         <AccountSelect
-                          aria-label={`Akun baris ${n}`}
+                          aria-label={`Account, line ${n}`}
                           accounts={accounts}
                           categories={lineCategories}
                           value={line.account_id}
                           onChange={(id) => patch(line.key, { account_id: id })}
                           clearable={productMode}
-                          placeholder={productMode && line.product_id ? "Otomatis dari produk" : "Pilih akun"}
+                          placeholder={productMode && line.product_id ? "Automatic from product" : "Choose an account"}
                         />
                       </td>
                       <td>
-                        <Input aria-label={`Deskripsi baris ${n}`} value={line.description} onChange={(e) => patch(line.key, { description: e.target.value })} maxLength={300} />
+                        <Input aria-label={`Description, line ${n}`} value={line.description} onChange={(e) => patch(line.key, { description: e.target.value })} maxLength={300} />
                       </td>
                       {productMode ? (
-                        <td><NumberInput aria-label={`Kuantitas baris ${n}`} value={line.qty} onChange={(qty) => patch(line.key, { qty })} /></td>
+                        <td><NumberInput aria-label={`Quantity, line ${n}`} value={line.qty} onChange={(qty) => patch(line.key, { qty })} /></td>
                       ) : null}
-                      <td><MoneyInput aria-label={`${productMode ? "Harga satuan" : "Jumlah"} baris ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price })} /></td>
+                      <td><MoneyInput aria-label={`${productMode ? "Unit price" : "Amount"}, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price })} /></td>
                       {productMode ? (
-                        <td><NumberInput aria-label={`Diskon baris ${n}`} value={line.discount_pct} max={100} onChange={(discount_pct) => patch(line.key, { discount_pct })} /></td>
+                        <td><NumberInput aria-label={`Discount, line ${n}`} value={line.discount_pct} max={100} onChange={(discount_pct) => patch(line.key, { discount_pct })} /></td>
                       ) : null}
                       {activeTaxes.length > 0 ? (
                         <td>
-                          <select aria-label={`Pajak baris ${n}`} className="field" value={line.tax_id ?? ""} onChange={(e) => patch(line.key, { tax_id: e.target.value || null })}>
-                            <option value="">Tanpa pajak</option>
+                          <select aria-label={`Tax, line ${n}`} className="field" value={line.tax_id ?? ""} onChange={(e) => patch(line.key, { tax_id: e.target.value || null })}>
+                            <option value="">No tax</option>
                             {activeTaxes.map((tax) => (
                               <option key={tax.id} value={tax.id}>{tax.name}</option>
                             ))}
@@ -290,7 +290,7 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
                       {productMode ? <td className="right num pt-3.5!">{formatRupiah(t.amount).replace("Rp ", "")}</td> : null}
                       <td>
                         <Button
-                          type="button" variant="ghost" size="icon" aria-label={`Hapus baris ${n}`} disabled={lines.length === 1}
+                          type="button" variant="ghost" size="icon" aria-label={`Delete line ${n}`} disabled={lines.length === 1}
                           onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}
                         >
                           <Trash2Icon />
@@ -305,11 +305,11 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
           <div className="flex flex-wrap items-start justify-between gap-6 border-t p-4">
             <Button type="button" variant="outline" onClick={() => setLines((current) => [...current, blankLine()])}>
               <PlusIcon />
-              Tambah baris
+              Add line
             </Button>
             <dl className="w-full max-w-xs space-y-1.5 sm:ml-auto">
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Subtotal</dt><dd className="num">{formatRupiah(totals.subtotal)}</dd></div>
-              {usesTax ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Pajak</dt><dd className="num">{formatRupiah(totals.tax)}</dd></div> : null}
+              {usesTax ? <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Tax</dt><dd className="num">{formatRupiah(totals.tax)}</dd></div> : null}
               <div className="flex justify-between gap-4 border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="num">{formatRupiah(totals.total)}</dd></div>
             </dl>
           </div>
@@ -317,17 +317,17 @@ export default function DocumentForm({ type, accounts, contacts, products, taxes
       )}
 
       <section className="card space-y-1.5 p-4">
-        <Label htmlFor="doc-memo">Catatan</Label>
-        <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} maxLength={500} placeholder="Opsional, ikut tercatat di jurnal" />
+        <Label htmlFor="doc-memo">Memo</Label>
+        <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} maxLength={500} placeholder="Optional, also recorded in the journal" />
       </section>
 
       <FormError message={error} />
 
       <div className="flex flex-wrap justify-end gap-2">
-        <a href={initial ? docHref(type, initial.id) : meta.listHref} className="btn btn-outline">Batal</a>
+        <a href={initial ? docHref(type, initial.id) : meta.listHref} className="btn btn-outline">Cancel</a>
         <Button type="submit" disabled={pending}>
           {pending ? <Spinner /> : null}
-          {initial ? "Simpan perubahan" : `Simpan ${meta.label.toLowerCase()}`}
+          {initial ? "Save changes" : `Save ${meta.label.toLowerCase()}`}
         </Button>
       </div>
     </form>

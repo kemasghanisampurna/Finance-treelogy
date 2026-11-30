@@ -16,7 +16,7 @@ const current = param(Astro.url, name) || fallback;
 const cleared = Object.fromEntries(reset.map((key) => [key, null]));
 ---
 
-<nav aria-label="Saring" class="flex flex-wrap gap-1.5" data-print="hide">
+<nav aria-label="Filter" class="flex flex-wrap gap-1.5" data-print="hide">
   {
     options.map((option) => (
       <a

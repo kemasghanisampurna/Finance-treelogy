@@ -26,18 +26,18 @@ const writable = canWrite(Astro.locals.me.role);
 const data = await query<{ total: number; receivable: number; payable: number; rows: Row[] }>(Astro.locals, "contacts.list", {
   kind: param(url, "tipe"), q: param(url, "q"), limit: PAGE_SIZE, offset: (pageOf(url) - 1) * PAGE_SIZE,
 });
-const kinds = (row: Row) => [row.is_customer && "Pelanggan", row.is_supplier && "Supplier", row.is_employee && "Karyawan", row.is_other && "Lainnya"].filter(Boolean) as string[];
+const kinds = (row: Row) => [row.is_customer && "Customer", row.is_supplier && "Vendor", row.is_employee && "Employee", row.is_other && "Other"].filter(Boolean) as string[];
 ---
 
-<App title="Kontak">
-  <PageHeader title="Kontak" description="Pelanggan, supplier, karyawan, dan pihak lain yang bertransaksi dengan perusahaan.">
-    {writable ? <a slot="actions" href="/kontak/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Tambah kontak</a> : null}
+<App title="Contacts">
+  <PageHeader title="Contacts" description="Customers, vendors, employees and other parties who do business with the company.">
+    {writable ? <a slot="actions" href="/kontak/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Add contact</a> : null}
   </PageHeader>
 
   <div class="mb-6 grid gap-4 sm:grid-cols-3">
-    <StatCard label="Kontak" value={formatAmount(data.total)} hint="Sesuai saringan" />
-    <StatCard label="Mereka berhutang ke kita" value={formatRupiah(data.receivable)} href="/laporan/umur-piutang" />
-    <StatCard label="Kita berhutang ke mereka" value={formatRupiah(data.payable)} href="/laporan/umur-hutang" />
+    <StatCard label="Contacts" value={formatAmount(data.total)} hint="Matching the filter" />
+    <StatCard label="They owe us" value={formatRupiah(data.receivable)} href="/laporan/umur-piutang" />
+    <StatCard label="We owe them" value={formatRupiah(data.payable)} href="/laporan/umur-hutang" />
   </div>
 
   <Section flush>
@@ -45,24 +45,24 @@ const kinds = (row: Row) => [row.is_customer && "Pelanggan", row.is_supplier && 
       <Tabs
         name="tipe"
         options={[
-          { value: "", label: "Semua" },
-          { value: "customer", label: "Pelanggan" },
-          { value: "supplier", label: "Supplier" },
-          { value: "employee", label: "Karyawan" },
-          { value: "other", label: "Lainnya" },
+          { value: "", label: "All" },
+          { value: "customer", label: "Customer" },
+          { value: "supplier", label: "Vendor" },
+          { value: "employee", label: "Employee" },
+          { value: "other", label: "Other" },
         ]}
       />
-      <Filters search="Cari nama, perusahaan, telepon…" keep={["tipe"]} />
+      <Filters search="Search name, company, phone…" keep={["tipe"]} />
     </Fragment>
     {
       data.rows.length > 0 ? (
         <table class="tbl">
-          <thead><tr><th>Nama</th><th>Tipe</th><th>Telepon</th><th>Email</th><th class="right">Piutang</th><th class="right">Hutang</th></tr></thead>
+          <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>Email</th><th class="right">Receivable</th><th class="right">Payable</th></tr></thead>
           <tbody>
             {data.rows.map((row) => (
               <tr class={row.is_active ? undefined : "text-muted-foreground"}>
                 <td><a href={`/kontak/${row.id}`} class="rowlink">{row.name}</a>{row.company ? <span class="ml-2 text-muted-foreground">{row.company}</span> : null}</td>
-                <td><span class="flex flex-wrap gap-1">{kinds(row).map((kind) => <Badge>{kind}</Badge>)}{row.is_active ? null : <Badge tone="muted">Nonaktif</Badge>}</span></td>
+                <td><span class="flex flex-wrap gap-1">{kinds(row).map((kind) => <Badge>{kind}</Badge>)}{row.is_active ? null : <Badge tone="muted">Inactive</Badge>}</span></td>
                 <td>{row.phone || "–"}</td>
                 <td class="max-w-56 truncate">{row.email || "–"}</td>
                 <td class="right"><Money value={row.receivable} dash /></td>
@@ -72,12 +72,12 @@ const kinds = (row: Row) => [row.is_customer && "Pelanggan", row.is_supplier && 
           </tbody>
         </table>
       ) : (
-        <EmptyState title={param(url, "q") || param(url, "tipe") ? "Tidak ada kontak yang cocok" : "Belum ada kontak"} description="Tambahkan pelanggan dan supplier sebelum membuat faktur. Pembeli penjualan manual dari sistem omnichannel ditambahkan otomatis.">
+        <EmptyState title={param(url, "q") || param(url, "tipe") ? "No matching contacts" : "No contacts yet"} description="Add customers and vendors before creating invoices. Buyers of manual sales from the omnichannel system are added automatically.">
           <UsersIcon slot="icon" aria-hidden="true" />
-          {writable ? <a href="/kontak/baru" class="btn btn-primary">Tambah kontak</a> : null}
+          {writable ? <a href="/kontak/baru" class="btn btn-primary">Add contact</a> : null}
         </EmptyState>
       )
     }
-    <Pagination slot="footer" total={data.total} pageSize={PAGE_SIZE} noun="kontak" />
+    <Pagination slot="footer" total={data.total} pageSize={PAGE_SIZE} noun="contacts" />
   </Section>
 </App>

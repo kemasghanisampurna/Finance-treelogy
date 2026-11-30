@@ -23,19 +23,19 @@ const { account, past } = await batch<{ account: Account | null; past: Past[] }>
 if (!account || (account.category !== "cash_bank" && account.category !== "credit_card")) return Astro.rewrite("/404");
 ---
 
-<App title={`Rekonsiliasi ${account.name}`}>
+<App title={`Reconcile ${account.name}`}>
   <PageHeader
-    title={`Rekonsiliasi ${account.name}`}
-    description="Cocokkan catatan buku dengan rekening koran dari bank. Transaksi yang sudah direkonsiliasi terkunci dari perubahan."
+    title={`Reconcile ${account.name}`}
+    description="Match the books against the bank statement. Reconciled transactions are locked from changes."
     back={{ href: `/kas-bank/${account.id}`, label: account.name }}
   />
   <ReconcileForm client:load accountId={account.id} accountName={account.name} today={todayISO()} />
 
   {
     past.length > 0 ? (
-      <Section title="Rekonsiliasi sebelumnya" class="mt-6" flush>
+      <Section title="Previous reconciliations" class="mt-6" flush>
         <table class="tbl">
-          <thead><tr><th>Per tanggal</th><th class="right">Saldo rekening koran</th><th class="right">Transaksi</th><th>Catatan</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+          <thead><tr><th>As of</th><th class="right">Statement balance</th><th class="right">Transactions</th><th>Memo</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {past.map((item, index) => (
               <tr>
@@ -49,11 +49,11 @@ if (!account || (account.category !== "cash_bank" && account.category !== "credi
                       client:visible
                       op="recon.delete"
                       args={{ id: item.id }}
-                      label="Batalkan"
-                      title={`Batalkan rekonsiliasi per ${formatDate(item.statement_date)}?`}
-                      description="Transaksinya kembali berstatus belum direkonsiliasi dan dapat diubah lagi. Hanya rekonsiliasi terakhir yang dapat dibatalkan."
-                      confirmLabel="Ya, batalkan"
-                      success="Rekonsiliasi dibatalkan."
+                      label="Undo"
+                      title={`Undo the reconciliation as of ${formatDate(item.statement_date)}?`}
+                      description="Its transactions go back to unreconciled and can be edited again. Only the latest reconciliation can be undone."
+                      confirmLabel="Yes, undo"
+                      success="Reconciliation undone."
                       variant="ghost"
                       size="sm"
                     />

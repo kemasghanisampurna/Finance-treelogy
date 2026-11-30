@@ -51,34 +51,34 @@ const status = param(url, "status");
   {
     variant === "purchase" ? (
       <>
-        <StatCard label="Faktur belum dibayar" value={formatRupiah(stats.open_amount)} hint={`${formatAmount(stats.open_count)} ${noun}`} tone="warning" href={`${url.pathname}?status=unpaid`} />
-        <StatCard label="Faktur lewat jatuh tempo" value={formatRupiah(stats.overdue_amount)} hint={`${formatAmount(stats.overdue_count)} ${noun}`} tone={stats.overdue_count > 0 ? "negative" : "default"} href={`${url.pathname}?status=overdue`} />
-        <StatCard label="Pembayaran dikirim 30 hari terakhir" value={formatRupiah(stats.paid_30d)} tone="positive" />
+        <StatCard label="Unpaid invoices" value={formatRupiah(stats.open_amount)} hint={`${formatAmount(stats.open_count)} ${noun}`} tone="warning" href={`${url.pathname}?status=unpaid`} />
+        <StatCard label="Overdue invoices" value={formatRupiah(stats.overdue_amount)} hint={`${formatAmount(stats.overdue_count)} ${noun}`} tone={stats.overdue_count > 0 ? "negative" : "default"} href={`${url.pathname}?status=overdue`} />
+        <StatCard label="Payments sent in the last 30 days" value={formatRupiah(stats.paid_30d)} tone="positive" />
       </>
     ) : (
       <>
-        <StatCard label="Biaya bulan ini" value={formatRupiah(stats.month_total)} hint={`${formatAmount(stats.month_count)} ${noun}`} tone="info" />
-        <StatCard label="Biaya 30 hari terakhir" value={formatRupiah(recent?.sum ?? 0)} hint={`${formatAmount(recent?.total ?? 0)} ${noun}`} tone="info" />
-        <StatCard label="Biaya belum dibayar" value={formatRupiah(stats.open_amount)} hint={`${formatAmount(stats.open_count)} ${noun}`} tone={stats.open_count > 0 ? "warning" : "default"} href={`${url.pathname}?status=unpaid`} />
+        <StatCard label="Expenses this month" value={formatRupiah(stats.month_total)} hint={`${formatAmount(stats.month_count)} ${noun}`} tone="info" />
+        <StatCard label="Expenses in the last 30 days" value={formatRupiah(recent?.sum ?? 0)} hint={`${formatAmount(recent?.total ?? 0)} ${noun}`} tone="info" />
+        <StatCard label="Unpaid expenses" value={formatRupiah(stats.open_amount)} hint={`${formatAmount(stats.open_count)} ${noun}`} tone={stats.open_count > 0 ? "warning" : "default"} href={`${url.pathname}?status=unpaid`} />
       </>
     )
   }
 </div>
-<p class="mb-6 text-right text-xs text-muted-foreground">Saldo untuk seluruh periode, kecuali disebutkan lain.</p>
+<p class="mb-6 text-right text-xs text-muted-foreground">Balances cover all periods unless stated otherwise.</p>
 
 <Section flush>
-  <Filters slot="actions" search={`Cari nomor, ${contactLabel.toLowerCase()}, catatan…`}>
+  <Filters slot="actions" search={`Search number, ${contactLabel.toLowerCase()}, memo…`}>
     <select name="status" class="field w-44" aria-label="Status">
-      <option value="">Semua status</option>
-      <option value="unpaid" selected={status === "unpaid"}>Belum dibayar</option>
-      <option value="overdue" selected={status === "overdue"}>Lewat jatuh tempo</option>
-      <option value="paid" selected={status === "paid"}>Lunas</option>
-      <option value="void" selected={status === "void"}>Dibatalkan</option>
+      <option value="">All status</option>
+      <option value="unpaid" selected={status === "unpaid"}>Unpaid</option>
+      <option value="overdue" selected={status === "overdue"}>Overdue</option>
+      <option value="paid" selected={status === "paid"}>Paid</option>
+      <option value="void" selected={status === "void"}>Void</option>
     </select>
     {
       tagOptions.length > 0 ? (
-        <select name="tag" class="field w-40" aria-label="Saring per tag">
-          <option value="">Semua tag</option>
+        <select name="tag" class="field w-40" aria-label="Filter by tag">
+          <option value="">All tags</option>
           {tagOptions.map((tag) => <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>)}
         </select>
       ) : null
@@ -88,7 +88,7 @@ const status = param(url, "status");
     list.rows.length > 0 ? (
       <DocumentTable rows={list.rows} contactLabel={contactLabel} showCategory={showCategory} showTags showDue={variant !== "expense"} />
     ) : (
-      <EmptyState title={filtered ? `Tidak ada ${noun} yang cocok` : emptyTitle} description={filtered ? "Ubah saringan atau kata pencarian." : emptyDescription}>
+      <EmptyState title={filtered ? `No matching ${noun}` : emptyTitle} description={filtered ? "Change the filters or search terms." : emptyDescription}>
         <slot name="empty-action" />
       </EmptyState>
     )

@@ -50,7 +50,7 @@ const pay = await w("payment.save", { direction: "in", date: day(-3), cash_accou
 d = (await q("documents.get", { id: inv.body })).body;
 ok("partial payment", pay.status === 200 && d.status === "partial" && d.balance_due === 804300, `${d.status} ${d.balance_due}`);
 const over = await w("payment.save", { direction: "in", date: day(-3), cash_account_id: acc("1-10002"), allocations: [{ document_id: inv.body, amount: 9e6 }] });
-ok("overpayment refused with a readable message", over.status === 422 && /melebihi sisa/.test(over.body.error), over.body?.error);
+ok("overpayment refused with a readable message", over.status === 422 && /exceeds the balance due/.test(over.body.error), over.body?.error);
 const edit = await w("document.save", { id: inv.body, doc_type: "sales_invoice", date: day(-5), due_date: day(9), contact_id: cust.body, lines: [{ product_id: prod("OMC-90-001"), qty: 3, unit_price: 565000, tax_id: ppn }] });
 d = (await q("documents.get", { id: inv.body })).body;
 ok("edit keeps number and payment", edit.status === 200 && d.doc_no === "INV-00001" && d.amount_paid === 500000 && d.total === 1881450, `${d.total}`);
@@ -78,7 +78,7 @@ await page(`/kas-bank/${acc("1-10002")}`); await page(`/kas-bank/${acc("1-10003"
 const je = await w("journal.save", { date: day(-2), memo: "Penyesuaian uji", lines: [{ account_id: acc("6-60999"), debit: 100000 }, { account_id: acc("2-20400"), credit: 100000 }] });
 ok("journal save", je.status === 200); await page(`/jurnal/${je.body}`); await page(`/jurnal/${je.body}/ubah`);
 const unb = await w("journal.save", { date: day(-2), lines: [{ account_id: acc("6-60999"), debit: 100 }, { account_id: acc("2-20400"), credit: 90 }] });
-ok("unbalanced journal refused", unb.status === 422 && /tidak seimbang/.test(unb.body.error), unb.body?.error);
+ok("unbalanced journal refused", unb.status === 422 && /not balanced/.test(unb.body.error), unb.body?.error);
 
 const ob = await w("opening.save", { date: day(-46), lines: [{ account_id: acc("1-10001"), debit: 2000000, credit: 0 }] });
 ok("opening balances", ob.status === 200, JSON.stringify(ob.body).slice(0, 60)); await page("/akun/saldo-awal");
@@ -113,7 +113,7 @@ const ws = (await q("recon.workspace", { account_id: acc("1-10003"), statement_d
 const rec = await w("recon.save", { account_id: acc("1-10003"), statement_date: day(0), statement_balance: ws.book_balance, line_ids: ws.lines.map((l) => l.id) });
 ok("reconciliation", rec.status === 200, JSON.stringify(rec.body).slice(0, 60)); await page(`/kas-bank/${acc("1-10003")}/rekonsiliasi`);
 const frozen = await w("document.void", { id: tr.body, reason: "uji" });
-ok("reconciled transfer is frozen", frozen.status === 422 && /direkonsiliasi/.test(frozen.body.error), frozen.body?.error);
+ok("reconciled transfer is frozen", frozen.status === 422 && /has been reconciled/.test(frozen.body.error), frozen.body?.error);
 
 const bal = (await q("balances", {})).body;
 ok("trial balance nets to zero", Math.abs(bal.reduce((s, b) => s + b.closing, 0)) < 0.005);
@@ -125,7 +125,7 @@ ok("cash flow page explains the whole change", !kas.includes("tidak menjelaskan"
 
 const lock = await w("lock.set", { date: day(-10) });
 const locked = await w("journal.save", { date: day(-12), lines: [{ account_id: acc("6-60999"), debit: 1 }, { account_id: acc("2-20400"), credit: 1 }] });
-ok("period lock", lock.status === 200 && locked.status === 422 && /sudah ditutup/.test(locked.body.error), locked.body?.error);
+ok("period lock", lock.status === 200 && locked.status === 422 && /is locked/.test(locked.body.error), locked.body?.error);
 ok("reopen", (await w("lock.set", { date: "" })).status === 200);
 const user = await w("user.create", { email: "staf@example.test", full_name: "Staf Uji", role: "accountant", password: "Sandi-Sementara-123" });
 ok("user.create", user.status === 200, JSON.stringify(user.body).slice(0, 60));

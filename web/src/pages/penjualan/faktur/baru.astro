@@ -18,7 +18,7 @@ const data = await batch<{ accounts: AccountOption[]; contacts: ContactOption[];
 });
 ---
 
-<App title="Faktur penjualan baru">
-  <PageHeader title="Faktur penjualan baru" back={{ href: "/penjualan", label: "Penjualan" }} />
+<App title="New sales invoice">
+  <PageHeader title="New sales invoice" back={{ href: "/penjualan", label: "Sales" }} />
   <DocumentForm client:load type="sales_invoice" {...data} today={todayISO()} />
 </App>

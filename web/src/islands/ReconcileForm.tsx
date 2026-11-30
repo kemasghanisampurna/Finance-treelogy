@@ -66,7 +66,7 @@ export default function ReconcileForm({ accountId, accountName, today }: { accou
   async function submit(event: SubmitLike) {
     event.preventDefault();
     setError(null);
-    if (diff !== 0) return setError(`Belum cocok: selisih ${formatRupiah(Math.abs(diff))}.`);
+    if (diff !== 0) return setError(`Not matched yet: difference ${formatRupiah(Math.abs(diff))}.`);
     setPending(true);
     const result = await write("recon.save", { account_id: accountId, statement_date: date, statement_balance: balance, note, line_ids: [...picked] });
     if (!result.ok) {
@@ -74,7 +74,7 @@ export default function ReconcileForm({ accountId, accountName, today }: { accou
       setPending(false);
       return;
     }
-    toast.success(`Rekonsiliasi ${accountName} per ${formatDate(date)} tersimpan.`);
+    toast.success(`Reconciliation of ${accountName} as of ${formatDate(date)} saved.`);
     await go(`/kas-bank/${accountId}`);
   }
 
@@ -82,24 +82,24 @@ export default function ReconcileForm({ accountId, accountName, today }: { accou
     <form onSubmit={submit} className="space-y-6" noValidate>
       <section className="card grid gap-4 p-4 md:grid-cols-4">
         <div className="space-y-1.5">
-          <Label htmlFor="rc-date">Tanggal rekening koran</Label>
+          <Label htmlFor="rc-date">Bank statement date</Label>
           <Input id="rc-date" type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="rc-balance">Saldo akhir di rekening koran</Label>
+          <Label htmlFor="rc-balance">Closing balance on the bank statement</Label>
           <MoneyInput id="rc-balance" value={balance} onChange={setBalance} allowNegative />
         </div>
         <div className="space-y-1.5 md:col-span-2">
-          <Label htmlFor="rc-note">Catatan</Label>
-          <Input id="rc-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Opsional" />
+          <Label htmlFor="rc-note">Memo</Label>
+          <Input id="rc-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Optional" />
         </div>
       </section>
 
       <section className="card grid gap-4 p-4 sm:grid-cols-4">
-        <div><p className="text-xs text-muted-foreground">Saldo buku s/d tanggal ini</p><p className="num text-lg font-semibold">{formatRupiah(workspace?.book_balance ?? 0)}</p></div>
-        <div><p className="text-xs text-muted-foreground">Sudah direkonsiliasi sebelumnya</p><p className="num text-lg font-semibold">{formatRupiah(workspace?.reconciled_balance ?? 0)}</p></div>
-        <div><p className="text-xs text-muted-foreground">Dicentang + sebelumnya</p><p className="num text-lg font-semibold">{formatRupiah(cleared)}</p></div>
-        <div><p className="text-xs text-muted-foreground">Selisih dengan rekening koran</p><p className={`num text-lg font-semibold ${diff === 0 ? "text-positive" : "text-negative"}`}>{formatRupiah(diff)}</p></div>
+        <div><p className="text-xs text-muted-foreground">Book balance up to this date</p><p className="num text-lg font-semibold">{formatRupiah(workspace?.book_balance ?? 0)}</p></div>
+        <div><p className="text-xs text-muted-foreground">Previously reconciled</p><p className="num text-lg font-semibold">{formatRupiah(workspace?.reconciled_balance ?? 0)}</p></div>
+        <div><p className="text-xs text-muted-foreground">Ticked + previous</p><p className="num text-lg font-semibold">{formatRupiah(cleared)}</p></div>
+        <div><p className="text-xs text-muted-foreground">Difference from the bank statement</p><p className={`num text-lg font-semibold ${diff === 0 ? "text-positive" : "text-negative"}`}>{formatRupiah(diff)}</p></div>
       </section>
 
       <section className="card overflow-x-auto" aria-busy={loading}>
@@ -107,14 +107,14 @@ export default function ReconcileForm({ accountId, accountName, today }: { accou
           <table className="tbl min-w-[720px]">
             <thead>
               <tr>
-                <th className="w-10"><Checkbox aria-label="Centang semua" checked={allPicked} onCheckedChange={(on) => setPicked(on ? new Set(lines.map((line) => line.id)) : new Set())} /></th>
-                <th>Tanggal</th><th>Jurnal</th><th>Keterangan</th><th className="right">Masuk</th><th className="right">Keluar</th>
+                <th className="w-10"><Checkbox aria-label="Tick all" checked={allPicked} onCheckedChange={(on) => setPicked(on ? new Set(lines.map((line) => line.id)) : new Set())} /></th>
+                <th>Date</th><th>Journal</th><th>Description</th><th className="right">In</th><th className="right">Out</th>
               </tr>
             </thead>
             <tbody>
               {lines.map((line) => (
                 <tr key={line.id}>
-                  <td><Checkbox aria-label={`Cocok dengan rekening koran: ${line.memo}`} checked={picked.has(line.id)} onCheckedChange={(on) => toggle(line.id, Boolean(on))} /></td>
+                  <td><Checkbox aria-label={`Matches the bank statement: ${line.memo}`} checked={picked.has(line.id)} onCheckedChange={(on) => toggle(line.id, Boolean(on))} /></td>
                   <td className="whitespace-nowrap">{formatDate(line.date)}</td>
                   <td><a href={`/jurnal/${line.entry_id}`} className="rowlink font-mono text-xs">{line.entry_no}</a></td>
                   <td className="text-muted-foreground">{line.memo || line.description}</td>
@@ -125,14 +125,14 @@ export default function ReconcileForm({ accountId, accountName, today }: { accou
             </tbody>
           </table>
         ) : (
-          <p className="p-6 text-center text-muted-foreground">{loading ? "Memuat transaksi…" : "Tidak ada transaksi yang belum direkonsiliasi sampai tanggal ini."}</p>
+          <p className="p-6 text-center text-muted-foreground">{loading ? "Loading transactions…" : "No unreconciled transactions up to this date."}</p>
         )}
       </section>
 
       <FormError message={error} />
       <div className="flex flex-wrap justify-end gap-2">
-        <a href={`/kas-bank/${accountId}`} className="btn btn-outline">Batal</a>
-        <Button type="submit" disabled={pending || loading || diff !== 0}>{pending ? <Spinner /> : null}Simpan rekonsiliasi</Button>
+        <a href={`/kas-bank/${accountId}`} className="btn btn-outline">Cancel</a>
+        <Button type="submit" disabled={pending || loading || diff !== 0}>{pending ? <Spinner /> : null}Save reconciliation</Button>
       </div>
     </form>
   );

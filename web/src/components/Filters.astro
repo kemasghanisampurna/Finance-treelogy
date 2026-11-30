@@ -35,24 +35,24 @@ const { search, range, keep = [] } = Astro.props;
   {
     range ? (
       <>
-        <label class="sr-only" for="f-periode">Periode</label>
+        <label class="sr-only" for="f-periode">Period</label>
         <select id="f-periode" name="periode" class="field w-auto" data-period>
           {RANGE_PRESETS.map((preset) => (
             <option value={preset.key} selected={range.preset === preset.key}>{preset.label}</option>
           ))}
-          <option value="" selected={range.preset === null}>Rentang sendiri…</option>
+          <option value="" selected={range.preset === null}>Custom range…</option>
         </select>
         <span data-custom-range class:list={["items-center gap-1.5", range.preset === null ? "flex" : "hidden"]}>
-          <input type="date" name="dari" value={range.from} aria-label="Dari tanggal" class="field w-auto" disabled={range.preset !== null} />
+          <input type="date" name="dari" value={range.from} aria-label="From date" class="field w-auto" disabled={range.preset !== null} />
           <span class="text-muted-foreground">–</span>
-          <input type="date" name="sampai" value={range.to} aria-label="Sampai tanggal" class="field w-auto" disabled={range.preset !== null} />
+          <input type="date" name="sampai" value={range.to} aria-label="To date" class="field w-auto" disabled={range.preset !== null} />
         </span>
         {range.preset !== null ? <span class="text-xs text-muted-foreground">{describeRange(range)}</span> : null}
       </>
     ) : null
   }
   <slot />
-  <noscript><button class="btn btn-outline">Terapkan</button></noscript>
+  <noscript><button class="btn btn-outline">Apply</button></noscript>
 </form>
 
 <script>

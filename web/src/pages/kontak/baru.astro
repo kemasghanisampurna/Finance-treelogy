@@ -11,16 +11,16 @@ if (!canWrite(Astro.locals.me.role)) return Astro.redirect("/kontak");
 const kind = Astro.url.searchParams.get("tipe");
 ---
 
-<App title="Kontak baru">
-  <PageHeader title="Kontak baru" back={{ href: "/kontak", label: "Kontak" }} />
+<App title="New contact">
+  <PageHeader title="New contact" back={{ href: "/kontak", label: "Contacts" }} />
   <Section class="max-w-3xl">
     <RecordForm
       client:load
       fields={CONTACT_FIELDS}
       initial={{ is_customer: kind !== "supplier", is_supplier: kind === "supplier", is_active: true }}
       op="contact.save"
-      submitLabel="Simpan kontak"
-      success="Kontak tersimpan."
+      submitLabel="Save contact"
+      success="Contact saved."
       href="/kontak/{id}"
       cancelHref="/kontak"
     />

@@ -116,7 +116,7 @@ impl Inner {
             Ok(())
         } else {
             Err(AppError::Forbidden(
-                "Akses ditolak: akun Anda tidak terdaftar atau sudah dinonaktifkan.".to_owned(),
+                "Access denied: your account is not registered or has been deactivated.".to_owned(),
             ))
         }
     }

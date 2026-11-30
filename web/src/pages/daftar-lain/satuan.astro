@@ -11,11 +11,11 @@ const units = [...products.reduce((map, p) => map.set(p.unit, (map.get(p.unit) ?
   .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 ---
 
-<App title="Satuan">
-  <PageHeader title="Satuan" description="Satuan yang dipakai produk. Satuan diisi di halaman produk; daftar ini merangkumnya." back={{ href: "/daftar-lain", label: "Daftar lain" }} />
+<App title="Units">
+  <PageHeader title="Units" description="Units used by products. Units are set on the product page; this list summarises them." back={{ href: "/daftar-lain", label: "Other lists" }} />
   <Section flush>
     <table class="tbl">
-      <thead><tr><th>Satuan</th><th class="right">Produk</th></tr></thead>
+      <thead><tr><th>Unit</th><th class="right">Products</th></tr></thead>
       <tbody>
         {units.map(([unit, count]) => (
           <tr><td>{unit}</td><td class="right num">{formatAmount(count)}</td></tr>

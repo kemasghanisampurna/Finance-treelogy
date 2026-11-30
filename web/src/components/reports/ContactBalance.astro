@@ -17,8 +17,8 @@ const rows = ((await query<Row[] | null>(Astro.locals, "reports.aging_summary", 
   .slice()
   .sort((a, b) => Number(b.total) - Number(a.total));
 const receivable = kind === "receivable";
-const title = receivable ? "Saldo Pelanggan" : "Saldo Supplier";
-const contactLabel = receivable ? "Pelanggan" : "Supplier";
+const title = receivable ? "Customer balance" : "Vendor balance";
+const contactLabel = receivable ? "Customer" : "Vendor";
 const agingHref = receivable ? "/laporan/umur-piutang" : "/laporan/umur-hutang";
 const total = rows.reduce((s, r) => s + Number(r.total), 0);
 const overdue = rows.reduce((s, r) => s + Number(r.total) - Number(r.not_due), 0);
@@ -26,17 +26,17 @@ const overdue = rows.reduce((s, r) => s + Number(r.total) - Number(r.not_due), 0
 
 <Report
   title={title}
-  period={`Per ${formatDate(date)}`}
+  period={`As of ${formatDate(date)}`}
   description={receivable
-    ? "Sisa tagihan setiap pelanggan, termasuk dana yang masih ditahan marketplace. Klik nama untuk rincian per faktur."
-    : "Sisa hutang ke setiap supplier dari faktur pembelian dan biaya yang belum dibayar. Klik nama untuk rinciannya."}
-  csv={{ columns: [{ key: "contact_name", label: contactLabel }, { key: "items", label: "Jumlah tagihan" }, { key: "not_due", label: "Belum jatuh tempo" }, { key: "total", label: "Saldo" }], rows }}
+    ? "Balance due from each customer, including funds still held by marketplaces. Click a name to see it per invoice."
+    : "Balance owed to each vendor from unpaid purchase invoices and expenses. Click a name for the details."}
+  csv={{ columns: [{ key: "contact_name", label: contactLabel }, { key: "items", label: "Open items" }, { key: "not_due", label: "Not yet due" }, { key: "total", label: "Balance" }], rows }}
 >
-  <Filters slot="controls"><input type="date" name="per" value={date} class="field w-40" aria-label="Per tanggal" /></Filters>
+  <Filters slot="controls"><input type="date" name="per" value={date} class="field w-40" aria-label="As of" /></Filters>
   {
     rows.length > 0 ? (
       <table class="tbl tbl-tight">
-        <thead><tr><th>{contactLabel}</th><th class="right">Tagihan terbuka</th><th class="right">Lewat jatuh tempo</th><th class="right">Saldo</th></tr></thead>
+        <thead><tr><th>{contactLabel}</th><th class="right">Open items</th><th class="right">Overdue</th><th class="right">Balance</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr>
@@ -50,7 +50,7 @@ const overdue = rows.reduce((s, r) => s + Number(r.total) - Number(r.not_due), 0
         <tfoot><tr><td>Total</td><td class="right num">{formatAmount(rows.reduce((s, r) => s + Number(r.items), 0))}</td><td class="right"><Money value={overdue} /></td><td class="right"><Money value={total} /></td></tr></tfoot>
       </table>
     ) : (
-      <p class="p-8 text-center text-muted-foreground">{receivable ? "Tidak ada piutang terbuka pada tanggal ini." : "Tidak ada hutang terbuka pada tanggal ini."}</p>
+      <p class="p-8 text-center text-muted-foreground">{receivable ? "No open receivables on this date." : "No open payables on this date."}</p>
     )
   }
 </Report>

@@ -3,23 +3,23 @@ import type { AccountCategoryKey, AccountClass, DocStatus, DocType, Role } from 
 export const APP_NAME = "Treelogy Finance";
 
 export const ACCOUNT_CATEGORIES: { key: AccountCategoryKey; name: string; class: AccountClass; normal: "debit" | "credit" }[] = [
-  { key: "cash_bank", name: "Kas & Bank", class: "asset", normal: "debit" },
-  { key: "accounts_receivable", name: "Akun Piutang", class: "asset", normal: "debit" },
-  { key: "inventory", name: "Persediaan", class: "asset", normal: "debit" },
-  { key: "other_current_asset", name: "Aktiva Lancar Lainnya", class: "asset", normal: "debit" },
-  { key: "fixed_asset", name: "Aktiva Tetap", class: "asset", normal: "debit" },
-  { key: "accumulated_depreciation", name: "Depresiasi & Amortisasi", class: "asset", normal: "credit" },
-  { key: "other_asset", name: "Aktiva Lainnya", class: "asset", normal: "debit" },
-  { key: "accounts_payable", name: "Akun Hutang", class: "liability", normal: "credit" },
-  { key: "credit_card", name: "Kartu Kredit", class: "liability", normal: "credit" },
-  { key: "other_current_liability", name: "Kewajiban Lancar Lainnya", class: "liability", normal: "credit" },
-  { key: "long_term_liability", name: "Kewajiban Jangka Panjang", class: "liability", normal: "credit" },
-  { key: "equity", name: "Ekuitas", class: "equity", normal: "credit" },
-  { key: "revenue", name: "Pendapatan", class: "income", normal: "credit" },
-  { key: "cogs", name: "Harga Pokok Penjualan", class: "expense", normal: "debit" },
-  { key: "expense", name: "Beban", class: "expense", normal: "debit" },
-  { key: "other_income", name: "Pendapatan Lainnya", class: "income", normal: "credit" },
-  { key: "other_expense", name: "Beban Lainnya", class: "expense", normal: "debit" },
+  { key: "cash_bank", name: "Cash & bank", class: "asset", normal: "debit" },
+  { key: "accounts_receivable", name: "Accounts receivable (A/R)", class: "asset", normal: "debit" },
+  { key: "inventory", name: "Inventory", class: "asset", normal: "debit" },
+  { key: "other_current_asset", name: "Other current assets", class: "asset", normal: "debit" },
+  { key: "fixed_asset", name: "Fixed assets", class: "asset", normal: "debit" },
+  { key: "accumulated_depreciation", name: "Depreciation & amortization", class: "asset", normal: "credit" },
+  { key: "other_asset", name: "Other assets", class: "asset", normal: "debit" },
+  { key: "accounts_payable", name: "Accounts payable (A/P)", class: "liability", normal: "credit" },
+  { key: "credit_card", name: "Credit card", class: "liability", normal: "credit" },
+  { key: "other_current_liability", name: "Other current liabilities", class: "liability", normal: "credit" },
+  { key: "long_term_liability", name: "Long-term liabilities", class: "liability", normal: "credit" },
+  { key: "equity", name: "Equity", class: "equity", normal: "credit" },
+  { key: "revenue", name: "Income", class: "income", normal: "credit" },
+  { key: "cogs", name: "Cost of goods sold", class: "expense", normal: "debit" },
+  { key: "expense", name: "Expenses", class: "expense", normal: "debit" },
+  { key: "other_income", name: "Other income", class: "income", normal: "credit" },
+  { key: "other_expense", name: "Other expenses", class: "expense", normal: "debit" },
 ];
 
 export const CATEGORY_NAME = Object.fromEntries(ACCOUNT_CATEGORIES.map((c) => [c.key, c.name])) as Record<
@@ -32,7 +32,7 @@ export const CASH_CATEGORIES: AccountCategoryKey[] = ["cash_bank", "credit_card"
 
 export type DocMeta = {
   type: DocType;
-  /** "Faktur Penjualan" */
+  /** "Sales invoice" */
   label: string;
   /** Base route of the list this document belongs to. */
   listHref: string;
@@ -49,32 +49,32 @@ export type DocMeta = {
 
 export const DOC_META: Record<DocType, DocMeta> = {
   sales_invoice: {
-    type: "sales_invoice", label: "Faktur Penjualan", listHref: "/penjualan", baseHref: "/penjualan/faktur",
-    contactLabel: "Pelanggan", contactKind: "customer", lineMode: "product", hasDueDate: true,
+    type: "sales_invoice", label: "Sales invoice", listHref: "/penjualan", baseHref: "/penjualan/faktur",
+    contactLabel: "Customer", contactKind: "customer", lineMode: "product", hasDueDate: true,
     lineCategories: ["revenue", "other_income"],
   },
   purchase_invoice: {
-    type: "purchase_invoice", label: "Faktur Pembelian", listHref: "/pembelian", baseHref: "/pembelian",
-    contactLabel: "Supplier", contactKind: "supplier", lineMode: "product", hasDueDate: true,
+    type: "purchase_invoice", label: "Purchase invoice", listHref: "/pembelian", baseHref: "/pembelian",
+    contactLabel: "Vendor", contactKind: "supplier", lineMode: "product", hasDueDate: true,
     lineCategories: null,
   },
   expense: {
-    type: "expense", label: "Biaya", listHref: "/biaya", baseHref: "/biaya",
-    contactLabel: "Penerima", contactKind: "any", lineMode: "account", hasDueDate: true,
+    type: "expense", label: "Expense", listHref: "/biaya", baseHref: "/biaya",
+    contactLabel: "Beneficiary", contactKind: "any", lineMode: "account", hasDueDate: true,
     lineCategories: ["expense", "cogs", "other_expense", "other_current_asset", "fixed_asset"],
   },
   receive_money: {
-    type: "receive_money", label: "Terima Uang", listHref: "/kas-bank", baseHref: "/kas-bank/transaksi",
-    contactLabel: "Diterima dari", contactKind: "any", lineMode: "account", hasDueDate: false,
+    type: "receive_money", label: "Receive money", listHref: "/kas-bank", baseHref: "/kas-bank/transaksi",
+    contactLabel: "Received from", contactKind: "any", lineMode: "account", hasDueDate: false,
     lineCategories: null,
   },
   spend_money: {
-    type: "spend_money", label: "Kirim Uang", listHref: "/kas-bank", baseHref: "/kas-bank/transaksi",
-    contactLabel: "Dibayarkan ke", contactKind: "any", lineMode: "account", hasDueDate: false,
+    type: "spend_money", label: "Pay money", listHref: "/kas-bank", baseHref: "/kas-bank/transaksi",
+    contactLabel: "Paid to", contactKind: "any", lineMode: "account", hasDueDate: false,
     lineCategories: null,
   },
   transfer: {
-    type: "transfer", label: "Transfer Uang", listHref: "/kas-bank", baseHref: "/kas-bank/transaksi",
+    type: "transfer", label: "Transfer funds", listHref: "/kas-bank", baseHref: "/kas-bank/transaksi",
     contactLabel: null, contactKind: "any", lineMode: "account", hasDueDate: false,
     lineCategories: null,
   },
@@ -85,45 +85,45 @@ export function docHref(type: DocType, id: string): string {
 }
 
 export const DOC_STATUS: Record<DocStatus, { label: string; tone: "warning" | "info" | "positive" | "muted" }> = {
-  open: { label: "Belum dibayar", tone: "warning" },
-  partial: { label: "Dibayar sebagian", tone: "info" },
-  paid: { label: "Lunas", tone: "positive" },
-  void: { label: "Dibatalkan", tone: "muted" },
+  open: { label: "Unpaid", tone: "warning" },
+  partial: { label: "Partially paid", tone: "info" },
+  paid: { label: "Paid", tone: "positive" },
+  void: { label: "Void", tone: "muted" },
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
-  owner: "Pemilik",
+  owner: "Owner",
   admin: "Admin",
-  accountant: "Akuntan",
-  viewer: "Hanya lihat",
+  accountant: "Accountant",
+  viewer: "Viewer",
 };
 
 export const ROLE_HINT: Record<Role, string> = {
-  owner: "Semua akses, termasuk mengelola admin",
-  admin: "Pengaturan, pengguna, tutup buku, dan semua transaksi",
-  accountant: "Mencatat dan mengubah transaksi",
-  viewer: "Melihat data dan laporan tanpa mengubah apa pun",
+  owner: "Full access, including managing admins",
+  admin: "Settings, users, lock period and all transactions",
+  accountant: "Record and edit transactions",
+  viewer: "View data and reports without changing anything",
 };
 
 export const JOURNAL_SOURCE: Record<string, string> = {
-  manual: "Jurnal umum",
-  opening: "Saldo awal",
-  document: "Transaksi",
-  payment: "Pembayaran",
-  channel_order: "Penjualan kanal",
-  settlement: "Pencairan",
-  depreciation: "Penyusutan",
-  inventory_adjustment: "Penyesuaian stok",
+  manual: "Journal entry",
+  opening: "Opening balance",
+  document: "Transaction",
+  payment: "Payment",
+  channel_order: "Channel sale",
+  settlement: "Payout",
+  depreciation: "Depreciation",
+  inventory_adjustment: "Stock adjustment",
 };
 
 export const ORDER_STAGE: Record<string, string> = {
-  unpaid: "Belum bayar",
-  to_ship: "Siap kirim",
-  shipping: "Dikirim",
-  delivered: "Terkirim",
-  completed: "Selesai",
-  cancelled: "Batal",
-  returned: "Retur",
+  unpaid: "Unpaid",
+  to_ship: "To ship",
+  shipping: "Shipping",
+  delivered: "Delivered",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  returned: "Returned",
 };
 
 export const PAGE_SIZE = 50;

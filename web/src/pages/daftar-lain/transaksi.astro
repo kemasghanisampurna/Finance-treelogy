@@ -35,25 +35,25 @@ const { list, tags } = await batch<{ list: DocumentList; tags: Tag[] }>(Astro.lo
 });
 ---
 
-<App title="Transaksi">
-  <PageHeader title="Transaksi" description="Semua transaksi dalam satu daftar. Pesanan omnichannel ada di Penjualan → Pesanan kanal." back={{ href: "/daftar-lain", label: "Daftar lain" }} />
+<App title="Transactions">
+  <PageHeader title="Transactions" description="All transactions in one list. Omnichannel orders are under Sales → Channel orders." back={{ href: "/daftar-lain", label: "Other lists" }} />
   <Section flush>
     <Fragment slot="actions">
       <Tabs
         name="jenis"
         reset={["hal"]}
         options={[
-          { value: "", label: "Semua" },
-          { value: "penjualan", label: "Faktur penjualan" },
-          { value: "pembelian", label: "Faktur pembelian" },
-          { value: "biaya", label: "Biaya" },
-          { value: "kas", label: "Kas & bank" },
+          { value: "", label: "All" },
+          { value: "penjualan", label: "Sales invoice" },
+          { value: "pembelian", label: "Purchase invoice" },
+          { value: "biaya", label: "Expenses" },
+          { value: "kas", label: "Cash & bank" },
         ]}
       />
-      <Filters search="Cari nomor, kontak, catatan…" keep={["jenis"]}>
+      <Filters search="Search number, contact, memo…" keep={["jenis"]}>
         {tags.length > 0 ? (
-          <select name="tag" class="field w-40" aria-label="Saring per tag">
-            <option value="">Semua tag</option>
+          <select name="tag" class="field w-40" aria-label="Filter by tag">
+            <option value="">All tags</option>
             {tags.map((tag) => <option value={tag.id} selected={param(url, "tag") === tag.id}>{tag.name}</option>)}
           </select>
         ) : null}
@@ -63,11 +63,11 @@ const { list, tags } = await batch<{ list: DocumentList; tags: Tag[] }>(Astro.lo
       list.rows.length > 0 ? (
         <DocumentTable rows={list.rows} showType showCategory />
       ) : (
-        <EmptyState title="Tidak ada transaksi yang cocok" description="Ubah saringan atau kata pencarian.">
+        <EmptyState title="No matching transactions" description="Change the filter or search term.">
           <ListIcon slot="icon" aria-hidden="true" />
         </EmptyState>
       )
     }
-    <Pagination slot="footer" total={list.total} pageSize={PAGE_SIZE} noun="transaksi" />
+    <Pagination slot="footer" total={list.total} pageSize={PAGE_SIZE} noun="transactions" />
   </Section>
 </App>

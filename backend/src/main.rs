@@ -20,6 +20,7 @@ mod cache;
 mod config;
 mod db;
 mod error;
+mod mail;
 mod ops;
 mod routes;
 mod state;

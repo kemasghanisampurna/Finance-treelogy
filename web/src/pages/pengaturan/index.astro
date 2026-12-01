@@ -198,24 +198,38 @@ const channelFields: Field[] = [
 
   {
     tab === "pengguna" && data.members ? (
-      <Section title="Users" description="Accounts are created with a temporary password; users must change it on first sign-in." flush>
+      <Section title="Users" description="Invite someone by email: they get a one-time link and choose their own password." flush>
         {
           admin ? (
-            <RecordForm
-              slot="actions"
-              client:idle
-              fields={[
-                { name: "full_name", label: "Full name", required: true },
-                { name: "email", label: "Email", type: "email", required: true },
-                { name: "role", label: "Role", type: "select", required: true, wide: true, options: ROLE_OPTIONS.filter((o) => isOwner(me.role) || o.value === "accountant" || o.value === "viewer") },
-                { name: "password", label: "Temporary password", type: "text", required: true, wide: true, hint: "At least 10 characters with letters and numbers. Share it with the user through a secure channel.", autoComplete: "off" },
-              ]}
-              initial={{ role: "accountant" }}
-              op="user.create"
-              submitLabel="Create user"
-              success="User created."
-              dialog={{ trigger: "+ Add user", title: "Add user", triggerClass: "btn btn-primary btn-sm" }}
-            />
+            <span slot="actions" class="inline-flex gap-2">
+              <RecordForm
+                client:idle
+                fields={[
+                  { name: "full_name", label: "Full name", required: true },
+                  { name: "email", label: "Email", type: "email", required: true },
+                  { name: "role", label: "Role", type: "select", required: true, wide: true, options: ROLE_OPTIONS.filter((o) => isOwner(me.role) || o.value === "accountant" || o.value === "viewer") },
+                  { name: "password", label: "Temporary password", type: "text", required: true, wide: true, hint: "At least 10 characters with letters and numbers. Share it with the user through a secure channel.", autoComplete: "off" },
+                ]}
+                initial={{ role: "accountant" }}
+                op="user.create"
+                submitLabel="Create user"
+                success="User created."
+                dialog={{ trigger: "Add with password", title: "Add user with a temporary password", triggerClass: "btn btn-ghost btn-sm" }}
+              />
+              <RecordForm
+                client:idle
+                fields={[
+                  { name: "full_name", label: "Full name", required: true },
+                  { name: "email", label: "Email", type: "email", required: true },
+                  { name: "role", label: "Role", type: "select", required: true, wide: true, options: ROLE_OPTIONS.filter((o) => isOwner(me.role) || o.value === "accountant" || o.value === "viewer") },
+                ]}
+                initial={{ role: "accountant" }}
+                op="user.invite"
+                submitLabel="Send invitation"
+                success="Invitation sent. The link works once, for one hour."
+                dialog={{ trigger: "+ Invite user", title: "Invite user", description: "They receive an email with a link to create their own password. The link works once and is valid for one hour.", triggerClass: "btn btn-primary btn-sm" }}
+              />
+            </span>
           ) : null
         }
         <table class="tbl">
@@ -228,7 +242,7 @@ const channelFields: Field[] = [
                   <td class="font-medium">{member.full_name || "–"}{member.user_id === me.userId ? <span class="ml-2 text-xs font-normal text-muted-foreground">(you)</span> : null}</td>
                   <td>{member.email}</td>
                   <td>{ROLE_LABEL[member.role]}</td>
-                  <td>{!member.is_active ? <Badge tone="muted">Inactive</Badge> : member.must_change_password ? <Badge tone="warning">Password not changed</Badge> : <Badge tone="positive">Active</Badge>}</td>
+                  <td>{!member.is_active ? <Badge tone="muted">Inactive</Badge> : member.must_change_password && member.invited_at ? <Badge tone="warning">Invited · {formatDateTime(member.invited_at)}</Badge> : member.must_change_password ? <Badge tone="warning">Password not changed</Badge> : <Badge tone="positive">Active</Badge>}</td>
                   <td class="whitespace-nowrap">{formatDate(member.created_at.slice(0, 10))}</td>
                   <td class="right whitespace-nowrap">
                     {manageable ? (
@@ -247,6 +261,20 @@ const channelFields: Field[] = [
                           success="User updated."
                           dialog={{ trigger: "Edit", title: member.email, triggerClass: "btn btn-ghost btn-sm" }}
                         />
+                        {member.user_id !== me.userId && member.is_active ? (
+                          <ConfirmButton
+                            client:visible
+                            op="user.invite"
+                            args={{ email: member.email }}
+                            label={member.must_change_password ? "Resend invite" : "Send password link"}
+                            title={`Email a password link to ${member.email}?`}
+                            description="They get a one-time link, valid for one hour, to choose a new password. Their current password keeps working until they use it."
+                            confirmLabel="Send link"
+                            success="Link sent."
+                            variant="ghost"
+                            size="sm"
+                          />
+                        ) : null}
                         {member.user_id !== me.userId ? (
                           <RecordForm
                             client:visible

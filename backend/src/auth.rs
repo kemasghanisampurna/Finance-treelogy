@@ -466,6 +466,56 @@ impl Auth {
         })
     }
 
+    /// Makes a one-time password link for an account, without sending anything.
+    ///
+    /// Uses the admin API (`generate_link`, type `recovery`), so it needs the project's
+    /// secret key. The token is redeemed by [`Auth::redeem_recovery`] on `/atur-sandi`.
+    ///
+    /// # Arguments
+    ///
+    /// * `secret_key` - The project's secret API key.
+    /// * `email` - The account's e-mail address.
+    ///
+    /// # Returns
+    ///
+    /// The hashed token to put in the link.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Rule`] when the auth server refuses (worded for the user),
+    /// and [`AppError::AuthUpstream`] when it cannot be reached or answers oddly.
+    pub async fn recovery_token(&self, secret_key: &str, email: &str) -> Result<String, AppError> {
+        let response = self
+            .http
+            .post(format!("{}/admin/generate_link", self.base))
+            .header("apikey", secret_key)
+            .bearer_auth(secret_key)
+            .json(&json!({ "type": "recovery", "email": email }))
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "auth server unreachable");
+                AppError::AuthUpstream
+            })?;
+        let status = response.status();
+        let body: Value = response.json().await.unwrap_or(Value::Null);
+        if !status.is_success() {
+            tracing::error!(status = status.as_u16(), body = %body, "generate_link refused");
+            return Err(match status.as_u16() {
+                429 => AppError::Rule("Too many links in a short time. Wait a minute and try again.".to_owned()),
+                400 | 404 | 422 => {
+                    AppError::Rule("The sign-in service could not make a link for this address.".to_owned())
+                }
+                _ => AppError::AuthUpstream,
+            });
+        }
+        body.get("hashed_token")
+            .or_else(|| body.pointer("/properties/hashed_token"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or(AppError::AuthUpstream)
+    }
+
     /// Ends the session at the auth server. Best effort: the cookies are cleared regardless.
     ///
     /// # Arguments

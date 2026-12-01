@@ -34,6 +34,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 zstd = { version = "0.14", default-features = false }
 # Session user ids, and random tags for dollar-quoted literals.
 uuid = { version = "1", default-features = false, features = ["std", "serde", "v4"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 
 [profile.release]
 # Small, fast binary for the VPS: whole-program optimisation, no unwinding tables.

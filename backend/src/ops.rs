@@ -566,10 +566,13 @@ pub static OPS: &[Op] = &[
     read("members.list", "
         select coalesce(jsonb_agg(jsonb_build_object(
                  'user_id', user_id, 'email', email, 'full_name', full_name, 'role', role, 'is_active', is_active,
-                 'must_change_password', must_change_password, 'created_at', created_at) order by created_at), '[]'::jsonb)
+                 'must_change_password', must_change_password, 'invited_at', invited_at, 'created_at', created_at) order by created_at), '[]'::jsonb)
           from public.fin_members"),
     write("user.create", &[Tag::Members], "
         select to_jsonb(public.fin_admin_create_user($1->>'email', $1->>'full_name', $1->>'role', $1->>'password'))"),
+    // Called by the invite handler in routes.rs, which then e-mails the link.
+    write("user.invite", &[Tag::Members], "
+        select public.fin_admin_invite_user($1->>'email', $1->>'full_name', $1->>'role')"),
     write("user.update", &[Tag::Members], done!(
         "public.fin_admin_update_member(($1->>'user_id')::uuid, $1->>'full_name', $1->>'role', ($1->>'is_active')::boolean)")),
     write("user.reset_password", &[Tag::Members], done!(

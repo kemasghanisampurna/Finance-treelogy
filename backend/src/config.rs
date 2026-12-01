@@ -38,6 +38,46 @@ pub struct Config {
 
     /// How long cached master data may be served without a database round trip.
     pub cache_ttl: Duration,
+
+    /// Secret API key of the Supabase project. Only used to make one-time password
+    /// links for invitations; without it, inviting by email is switched off.
+    pub supabase_secret_key: Option<String>,
+
+    /// Outgoing mail for invitations; `None` switches inviting by email off.
+    pub smtp: Option<Smtp>,
+
+    /// Public address of the web app, without a trailing slash: links in e-mails point here.
+    pub public_url: String,
+}
+
+/// An SMTP account that sends the app's e-mail.
+#[derive(Clone)]
+pub struct Smtp {
+    /// Server name, e.g. `smtp.gmail.com`.
+    pub host: String,
+
+    /// 465 for TLS from the first byte, anything else (587) for STARTTLS.
+    pub port: u16,
+
+    /// Login name.
+    pub user: String,
+
+    /// Login password (an app password for Google Workspace).
+    pub pass: String,
+
+    /// Sender, e.g. `Treelogy Finance <kemas@treelogy.com>`.
+    pub from: String,
+}
+
+impl std::fmt::Debug for Smtp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Smtp")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.user)
+            .field("from", &self.from)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A missing or malformed environment variable.
@@ -122,6 +162,21 @@ impl Config {
             cache_hook_secret: optional("CACHE_HOOK_SECRET"),
             sync_interval: Duration::from_secs(number("SYNC_INTERVAL_SECS", 300)?),
             cache_ttl: Duration::from_secs(number("CACHE_TTL_SECS", 600)?),
+            supabase_secret_key: optional("SUPABASE_SECRET_KEY"),
+            smtp: match (optional("SMTP_HOST"), optional("SMTP_USER"), optional("SMTP_PASS")) {
+                (Some(host), Some(user), Some(pass)) => Some(Smtp {
+                    host,
+                    port: number("SMTP_PORT", 465)?,
+                    from: optional("SMTP_FROM").unwrap_or_else(|| format!("Treelogy Finance <{user}>")),
+                    user,
+                    pass,
+                }),
+                _ => None,
+            },
+            public_url: optional("PUBLIC_URL")
+                .unwrap_or_else(|| "https://finance.treelogy-services.my.id".to_owned())
+                .trim_end_matches('/')
+                .to_owned(),
         })
     }
 }

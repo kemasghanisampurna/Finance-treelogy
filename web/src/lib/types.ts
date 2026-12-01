@@ -349,6 +349,8 @@ export type Member = {
   role: Role;
   is_active: boolean;
   must_change_password: boolean;
+  /** When the last invitation or password link was e-mailed. */
+  invited_at: string | null;
   created_at: string;
 };
 

@@ -29,7 +29,7 @@ use crate::{
     auth::{ACCESS_COOKIE, REFRESH_COOKIE, Session, Tokens, read_cookie},
     cache::Tag,
     error::AppError,
-    ops,
+    mail, ops,
     state::AppState,
 };
 
@@ -341,7 +341,87 @@ async fn write_post(
     Json(args): Json<Value>,
 ) -> Result<Response, AppError> {
     let op = find_op(&name, true)?;
-    Ok(json_response(state.run(caller.require()?, op, &args).await?))
+    let session = caller.require()?;
+    if op.name == "user.invite" {
+        return invite(&state, session, op, &args).await;
+    }
+    Ok(json_response(state.run(session, op, &args).await?))
+}
+
+/// `POST /api/x/user.invite`: adds a member with no password and e-mails them a
+/// one-time link to choose their own; for an existing member, sends the link again.
+///
+/// The database decides who may invite whom (owner/admin rules) and creates the
+/// account; then the link is made at the auth server and e-mailed. If sending fails
+/// after the account was made, inviting the same address again simply resends.
+///
+/// # Arguments
+///
+/// * `state` - Shared application state.
+/// * `session` - The inviting owner or admin.
+/// * `op` - The `user.invite` operation.
+/// * `args` - `{email, full_name, role}`.
+///
+/// # Returns
+///
+/// `{"ok":true,"email":…,"resent":…}` once the e-mail is on its way.
+///
+/// # Errors
+///
+/// Returns [`AppError::Rule`] when inviting by email is not set up on the server or a
+/// rule refuses, and [`AppError`] for permission, auth-server and mail failures.
+async fn invite(state: &AppState, session: &Session, op: &ops::Op, args: &Value) -> Result<Response, AppError> {
+    let (Some(secret), Some(smtp)) = (state.config.supabase_secret_key.as_deref(), state.config.smtp.as_ref()) else {
+        return Err(AppError::Rule(
+            "Inviting by email is not set up on the server (SUPABASE_SECRET_KEY and SMTP settings).".to_owned(),
+        ));
+    };
+    let created: Value =
+        serde_json::from_slice(&state.run(session, op, args).await?).map_err(|_| AppError::Internal)?;
+    let email = created.get("email").and_then(Value::as_str).ok_or(AppError::Internal)?;
+    let name = created.get("full_name").and_then(Value::as_str).unwrap_or_default();
+    let resent = created.get("resent").and_then(Value::as_bool).unwrap_or(false);
+
+    let profile: Value = serde_json::from_slice(&state.profile(session).await?).unwrap_or(Value::Null);
+    let inviter = ["/member/full_name", "/member/email"]
+        .iter()
+        .filter_map(|p| profile.pointer(p).and_then(Value::as_str))
+        .find(|s| !s.trim().is_empty())
+        .unwrap_or("An owner")
+        .to_owned();
+
+    let sent = async {
+        let token = state.auth.recovery_token(secret, email).await?;
+        let link = format!("{}/atur-sandi?token={token}", state.config.public_url);
+        mail::send_invitation(
+            smtp,
+            &mail::Invitation {
+                to: email,
+                name,
+                link: &link,
+                invited_by: &inviter,
+                resent,
+            },
+        )
+        .await
+    }
+    .await;
+    if let Err(error) = sent {
+        if resent {
+            return Err(error);
+        }
+        let reason = match error {
+            AppError::Rule(message) => message,
+            _ => "The sign-in service did not answer.".to_owned(),
+        };
+        return Err(AppError::Rule(format!(
+            "{email} was added, but the email did not go out: {reason} Use \"Send link\" on their row to try again."
+        )));
+    }
+    tracing::info!(to = email, resent, "invitation sent");
+    Ok(json_response(Bytes::from(
+        json!({ "ok": true, "email": email, "resent": resent }).to_string(),
+    )))
 }
 
 /// One read inside a batch request.

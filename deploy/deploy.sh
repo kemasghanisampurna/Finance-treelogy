@@ -87,6 +87,22 @@ sudo install -m 755 /tmp/treelogy-finance-api.new $R/api/treelogy-finance-api.ne
 [[ -e $R/api/treelogy-finance-api ]] && sudo cp -p $R/api/treelogy-finance-api $R/api/treelogy-finance-api.prev
 sudo mv $R/api/treelogy-finance-api.new $R/api/treelogy-finance-api
 rm -rf /tmp/tfinance-web-dist /tmp/tfinance-web-pkg /tmp/treelogy-finance-api.new
+# Inviting users by email needs the project's secret key (one-time links) and an SMTP
+# account. Both already live in omnichannel's environment on this server; copy what the
+# API's environment lacks, server-side, so no secret passes through the laptop.
+API_ENV=/etc/treelogy-finance/api.env
+OMNI_ENV=/etc/treelogy/env
+for key in SUPABASE_SECRET_KEY SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS; do
+  if ! sudo grep -q "^$key=" $API_ENV && sudo grep -q "^$key=" $OMNI_ENV; then
+    sudo grep -m1 "^$key=" $OMNI_ENV | sudo tee -a $API_ENV >/dev/null
+    echo "api.env: added $key"
+  fi
+done
+if ! sudo grep -q '^SMTP_FROM=' $API_ENV && sudo grep -q '^SMTP_USER=' $API_ENV; then
+  user=$(sudo grep -m1 '^SMTP_USER=' $API_ENV | cut -d= -f2- | tr -d "\"'")
+  echo "SMTP_FROM=Treelogy Finance <$user>" | sudo tee -a $API_ENV >/dev/null
+  echo "api.env: added SMTP_FROM"
+fi
 sudo systemctl restart treelogy-finance-api
 sudo systemctl restart treelogy-finance-web
 REMOTE_INSTALL

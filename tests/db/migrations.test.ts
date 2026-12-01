@@ -134,6 +134,40 @@ describe("access control", () => {
     });
   });
 
+  it("invites a user by email with no usable password, and sends the link again on request", async () => {
+    type Invite = { user_id: string; email: string; full_name: string; role: string; resent: boolean };
+    const first = await rpc<Invite>(db, "fin_admin_invite_user", " Undang@Example.test ", "Tamu Baru", "accountant");
+    expect(first).toMatchObject({ email: "undang@example.test", full_name: "Tamu Baru", role: "accountant", resent: false });
+    const member = await one<{ must_change_password: boolean; invited: boolean }>(db,
+      "select must_change_password, invited_at is not null as invited from public.fin_members where user_id = $1", [first.user_id]);
+    expect(member).toEqual({ must_change_password: true, invited: true });
+    // The stored password is a random one: neither empty nor anything guessable.
+    const pw = await one<{ ok: boolean }>(db,
+      "select encrypted_password like '$2%' and encrypted_password <> extensions.crypt('', encrypted_password) as ok from auth.users where id = $1",
+      [first.user_id]);
+    expect(pw.ok).toBe(true);
+
+    const again = await rpc<Invite>(db, "fin_admin_invite_user", "undang@example.test", "", "");
+    expect(again).toMatchObject({ user_id: first.user_id, resent: true });
+    expect(Number((await one<{ n: string }>(db, "select count(*) as n from public.fin_members where email = 'undang@example.test'")).n)).toBe(1);
+
+    await expect(rpc(db, "fin_admin_invite_user", "bukan-email", "X", "viewer")).rejects.toThrow(/Invalid email/);
+    await expect(rpc(db, "fin_admin_invite_user", "noname@example.test", "  ", "viewer")).rejects.toThrow(/Full name/);
+
+    const accountant = await createMember(db, "akuntan-undang@example.test", "accountant");
+    await asUser(db, accountant, async () => {
+      await expect(rpc(db, "fin_admin_invite_user", "x@example.test", "X", "viewer")).rejects.toThrow(/not allowed/);
+    });
+    const admin = await createMember(db, "admin-undang@example.test", "admin");
+    await asUser(db, admin, async () => {
+      await expect(rpc(db, "fin_admin_invite_user", "boss@example.test", "Boss", "owner")).rejects.toThrow(/Only an owner/);
+      expect((await rpc<Invite>(db, "fin_admin_invite_user", "staf-undang@example.test", "Staf", "viewer")).resent).toBe(false);
+    });
+    await asUser(db, null, async () => {
+      await expect(rpc(db, "fin_admin_invite_user", "y@example.test", "Y", "viewer")).rejects.toThrow();
+    });
+  });
+
   it("stops a deactivated member at the door", async () => {
     const id = await createMember(db, "keluar@example.test", "accountant");
     await rpc(db, "fin_admin_update_member", id, "Keluar", "accountant", false);

@@ -37,7 +37,10 @@ browser ──► nginx (TLS) ──► /api/*  ──► Rust API (Axum, 127.0.
 2. **Produk**: isi HPP per produk, lalu *Hitung ulang HPP* agar penjualan yang sudah dibukukan ikut ber-HPP.
 3. **Daftar Akun → Saldo awal**: isi saldo kas/bank, persediaan, hutang, dsb. per tanggal mulai pembukuan.
 4. **Penjualan → Pencairan**: catat setiap pencairan dana marketplace agar piutang kanal berkurang.
-5. **Pengaturan → Pengguna**: buat akun tim finance (sandi sementara, wajib diganti saat masuk pertama).
+5. **Pengaturan → Pengguna**: **+ Invite user** — anggota baru menerima email berisi link sekali pakai (berlaku
+   satu jam) dan membuat sandinya sendiri; *Resend invite* / *Send password link* mengirim link baru. Cadangan:
+   *Add with password* (sandi sementara, wajib diganti saat masuk pertama). Undangan butuh `SUPABASE_SECRET_KEY`
+   dan `SMTP_*` di `/etc/treelogy-finance/api.env`; `deploy/deploy.sh` menyalinnya dari env omnichannel bila belum ada.
 
 ### Link atur kata sandi lewat email
 

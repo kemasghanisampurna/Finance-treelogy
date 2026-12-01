@@ -598,7 +598,7 @@ pub static OPS: &[Op] = &[
           select d.id, d.doc_type, d.doc_no, d.date, d.due_date, d.status, d.total, d.amount_paid, d.balance_due,
                  d.reference, d.memo, d.contact_id, c.name as contact_name,
                  d.cash_account_id, ca.name as cash_account_name, d.to_account_id, ta.name as to_account_name,
-                 null::text as source
+                 null::text as source, d.urgency, d.requester
             from public.fin_documents d
             left join public.fin_contacts c on c.id = d.contact_id
             left join public.fin_accounts ca on ca.id = d.cash_account_id
@@ -627,7 +627,8 @@ pub static OPS: &[Op] = &[
           -- (Expenses, Other Expense, Cost of Sales), as Closed, for what they put there.
           union all
           select e.id, 'journal', e.entry_no, e.date, null::date, 'closed', x.amount, x.amount, 0::numeric,
-                 ''::text, e.memo, null::uuid, null::text, null::uuid, null::text, null::uuid, null::text, e.source
+                 ''::text, e.memo, null::uuid, null::text, null::uuid, null::text, null::uuid, null::text, e.source,
+                 ''::text, ''::text
             from public.fin_journal_entries e
             cross join lateral (
               select sum(l.debit - l.credit) as amount from public.fin_journal_lines l
@@ -691,7 +692,7 @@ pub static OPS: &[Op] = &[
                             'discount_pct', l.discount_pct, 'tax_id', l.tax_id, 'tax_name', t.name,
                             'amount', l.amount, 'tax_amount', l.tax_amount) order by l.line_no)
                      from public.fin_document_lines l
-                     join public.fin_accounts a on a.id = l.account_id
+                     left join public.fin_accounts a on a.id = l.account_id
                      left join public.fin_products p on p.id = l.product_id
                      left join public.fin_taxes t on t.id = l.tax_id
                     where l.document_id = d.id), '[]'::jsonb),
@@ -720,6 +721,20 @@ pub static OPS: &[Op] = &[
                  'currency_symbol', (select symbol from public.fin_currencies where code = d.currency),
                  'fx_prices', coalesce((select jsonb_agg(l.fx_unit_price order by l.line_no) from public.fin_document_lines l
                                          where l.document_id = d.id), '[]'::jsonb),
+                 -- Purchase request / quote / order / join invoice.
+                 'requester', d.requester, 'urgency', d.urgency, 'budget_year', d.budget_year,
+                 'source', (select jsonb_build_object('id', s.id, 'doc_type', s.doc_type, 'doc_no', s.doc_no)
+                              from public.fin_documents s where s.id = d.source_id),
+                 'derived', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'doc_type', o.doc_type, 'doc_no', o.doc_no,
+                                                'status', o.status, 'date', o.date) order by o.created_at)
+                                        from public.fin_documents o where o.source_id = d.id), '[]'::jsonb),
+                 'next_kinds', to_jsonb(public.fin__next_kinds(d.doc_type)),
+                 'join', (select jsonb_build_object('id', j.id, 'doc_no', j.doc_no) from public.fin_documents j where j.id = d.join_id),
+                 'joined', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'doc_no', i.doc_no, 'date', i.date,
+                                               'due_date', i.due_date, 'status', i.status, 'total', i.total,
+                                               'balance_due', i.balance_due, 'memo', i.memo, 'reference', i.reference)
+                                               order by i.due_date, i.doc_no)
+                                       from public.fin_documents i where i.join_id = d.id), '[]'::jsonb),
                  'attachments', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'file_name', a.file_name,
                                                    'mime_type', a.mime_type, 'size_bytes', a.size_bytes) order by a.created_at)
                                             from public.fin_attachments a where a.owner_type = 'document' and a.owner_id = d.id), '[]'::jsonb))
@@ -753,7 +768,22 @@ pub static OPS: &[Op] = &[
            and case $1->>'direction' when 'in' then d.doc_type = 'sales_invoice'
                                      else d.doc_type in ('purchase_invoice', 'expense') end
            and (nullif($1->>'contact_id', '') is null or d.contact_id = ($1->>'contact_id')::uuid)"),
-    write("document.save", &[], "select to_jsonb(public.fin_save_document($1))"),
+    // A new document made from another (an invoice from an order) closes that one.
+    write("document.save", &[], "
+        select to_jsonb(public.fin_link_source(public.fin_save_document($1),
+                 case when nullif($1->>'id', '') is null then nullif($1->>'source_id', '')::uuid end))"),
+    write("purchase_doc.save", &[], "select to_jsonb(public.fin_save_purchase_doc($1))"),
+    write("join_invoice.save", &[], "select to_jsonb(public.fin_save_join_invoice($1))"),
+    // Open purchase invoices of a vendor that a join invoice may take (and those it holds).
+    read("documents.joinable", "
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'id', d.id, 'doc_no', d.doc_no, 'date', d.date, 'due_date', d.due_date, 'status', d.status,
+                 'total', d.total, 'balance_due', d.balance_due, 'memo', d.memo, 'reference', d.reference,
+                 'join_id', d.join_id) order by d.due_date, d.doc_no), '[]'::jsonb)
+          from public.fin_documents d
+         where d.doc_type = 'purchase_invoice' and d.contact_id = nullif($1->>'contact_id', '')::uuid
+           and ((d.status in ('open', 'partial') and d.join_id is null)
+                or (nullif($1->>'join_id', '') is not null and d.join_id = ($1->>'join_id')::uuid))"),
     write("document.void", &[], done!("public.fin_void_document(($1->>'id')::uuid, coalesce($1->>'reason', ''))")),
     write("payment.save", &[], "select to_jsonb(public.fin_save_payment($1))"),
     write("payment.void", &[], done!("public.fin_void_payment(($1->>'id')::uuid, coalesce($1->>'reason', ''))")),

@@ -1,0 +1,17 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import JoinInvoiceForm from "@/islands/JoinInvoiceForm";
+import { DOC_META } from "@/lib/constants";
+import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect(DOC_META.purchase_join.listHref);
+const { contacts, terms, tags } = await formOptions(Astro.locals);
+---
+
+<App title="New join invoice">
+  <PageHeader title="New join invoice" description="Gather several open invoices of one vendor into one bill with its own due date." back={{ href: DOC_META.purchase_join.listHref, label: "Purchases" }} />
+  <JoinInvoiceForm client:load contacts={contacts} terms={terms} tags={tags} today={todayISO()} />
+</App>

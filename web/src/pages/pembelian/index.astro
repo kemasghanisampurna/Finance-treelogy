@@ -1,19 +1,93 @@
 ---
-import { PlusIcon } from "lucide-react";
+/**
+ * Purchases, as Jurnal's: "Create new purchase" offers the five purchase documents,
+ * and the tabs list each kind. Only invoices are booked; join invoices follow their
+ * invoices; orders, quotes and requests are open until they become the next document.
+ */
+import { ChevronDownIcon, PlusIcon } from "lucide-react";
 
 import DocumentList from "@/components/DocumentList.astro";
 import PageHeader from "@/components/PageHeader.astro";
+import Tabs from "@/components/Tabs.astro";
+import { PURCHASE_CREATE } from "@/lib/constants";
 import { canWrite } from "@/lib/permissions";
+import type { DocType } from "@/lib/types";
+import { param } from "@/lib/url";
 import App from "@/layouts/App.astro";
 
 const writable = canWrite(Astro.locals.me.role);
+const OPEN_CLOSED = [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "void", label: "Void" }];
+
+type Tab = {
+  value: string; label: string; type: DocType; noun: string; empty: string; description: string;
+  create: string; statuses?: { value: string; label: string }[];
+};
+const TABS: Tab[] = [
+  { value: "invoice", label: "Invoice", type: "purchase_invoice", noun: "invoices", empty: "No purchase invoices yet", create: "/pembelian/baru",
+    description: "Record vendor bills here. Stock-tracked goods add to inventory automatically; the payable shows in the aged payable report until it is paid." },
+  { value: "join", label: "Join invoice", type: "purchase_join", noun: "join invoices", empty: "No join invoices yet", create: "/pembelian/gabungan/baru",
+    description: "Gather several open invoices of one vendor into one bill with its own due date. Nothing is booked; it follows its invoices' payments." },
+  { value: "order", label: "Order", type: "purchase_order", noun: "orders", empty: "No purchase orders yet", create: "/pembelian/pesanan/baru", statuses: OPEN_CLOSED,
+    description: "What Treelogy orders from a vendor. Nothing is booked until the order becomes a purchase invoice." },
+  { value: "quote", label: "Quotation", type: "purchase_quote", noun: "quotes", empty: "No purchase quotes yet", create: "/pembelian/penawaran/baru", statuses: OPEN_CLOSED,
+    description: "A vendor's offer, with its expiry date. Turn it into an order or straight into an invoice." },
+  { value: "request", label: "Request", type: "purchase_request", noun: "requests", empty: "No purchase requests yet", create: "/pembelian/permintaan/baru", statuses: OPEN_CLOSED,
+    description: "Staff ask for goods: who, how urgent, how many. Turn a request into a quote or an order." },
+];
+const tab = TABS.find((t) => t.value === param(Astro.url, "tab")) ?? TABS[0];
+const createLabel = PURCHASE_CREATE.find((c) => c.type === tab.type)?.label ?? "purchase";
 ---
 
 <App title="Purchases">
-  <PageHeader title="Purchases" description="Invoices from vendors: finished goods, raw materials, packaging and services paid later.">
-    {writable ? <a slot="actions" href="/pembelian/baru" class="btn btn-primary"><PlusIcon aria-hidden="true" />Create purchase invoice</a> : null}
+  <PageHeader title="Purchases" description="Invoices from vendors, and the orders, quotes and requests before them.">
+    {
+      writable ? (
+        <details slot="actions" class="relative" data-print="hide">
+          <summary class="btn btn-primary cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <PlusIcon aria-hidden="true" />Create new purchase<ChevronDownIcon aria-hidden="true" className="size-4" />
+          </summary>
+          <ul class="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border bg-popover py-1 text-sm shadow-lg" role="menu">
+            {PURCHASE_CREATE.map((item) => (
+              <li role="none"><a role="menuitem" href={item.href} class="block px-3 py-2 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">{item.label}</a></li>
+            ))}
+          </ul>
+        </details>
+      ) : null
+    }
   </PageHeader>
-  <DocumentList types={["purchase_invoice"]} variant="purchase" contactLabel="Vendor" noun="invoices" emptyTitle="No purchase invoices yet" emptyDescription="Record vendor bills here. Stock-tracked goods add to inventory automatically; the payable shows in the aged payable report until it is paid.">
-    {writable ? <a slot="empty-action" href="/pembelian/baru" class="btn btn-primary">Create purchase invoice</a> : null}
+
+  <div class="mb-5">
+    <Tabs name="tab" fallback="invoice" reset={["status", "q", "tag", "page"]} options={TABS.map((t) => ({ value: t.value, label: t.label }))} />
+  </div>
+
+  <DocumentList
+    types={[tab.type]}
+    variant={tab.type === "purchase_invoice" ? "purchase" : "plain"}
+    contactLabel="Vendor"
+    noun={tab.noun}
+    emptyTitle={tab.empty}
+    emptyDescription={tab.description}
+    statuses={tab.statuses}
+    requests={tab.type === "purchase_request"}
+    showBalance={tab.type === "purchase_invoice" || tab.type === "purchase_join"}
+    dueLabel={tab.type === "purchase_quote" ? "Expiry date" : "Due date"}
+  >
+    {writable ? <a slot="empty-action" href={tab.create} class="btn btn-primary">Create {createLabel.toLowerCase()}</a> : null}
   </DocumentList>
 </App>
+
+<script>
+  // Close the "Create new purchase" menu on a click elsewhere or on Escape.
+  const menu = document.querySelector<HTMLDetailsElement>("details[data-print='hide']");
+  if (menu) {
+    document.addEventListener("click", (event) => {
+      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    });
+  }
+</script>

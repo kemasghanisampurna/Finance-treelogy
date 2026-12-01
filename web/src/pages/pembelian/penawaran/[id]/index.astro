@@ -1,0 +1,12 @@
+---
+import PurchaseDocView from "@/components/PurchaseDocView.astro";
+import { loadDocument } from "@/lib/pages";
+import App from "@/layouts/App.astro";
+
+const found = await loadDocument(Astro.locals, Astro.params.id, ["purchase_quote"]);
+if (!found) return Astro.rewrite("/404");
+---
+
+<App title={found.doc.doc_no}>
+  <PurchaseDocView doc={found.doc} tags={found.tags} />
+</App>

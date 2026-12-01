@@ -1,0 +1,24 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import DocumentForm from "@/islands/DocumentForm";
+import { DOC_META, docHref } from "@/lib/constants";
+import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
+import { loadDocument } from "@/lib/pages";
+import { param } from "@/lib/url";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect(DOC_META.purchase_order.listHref);
+// Made from another document (?dari=<id>): its vendor and lines fill the form.
+const from = param(Astro.url, "dari");
+const found = from ? await loadDocument(Astro.locals, from, ["purchase_request", "purchase_quote"]) : null;
+const source = found && found.doc.status === "open" ? found.doc : undefined;
+const options = await formOptions(Astro.locals);
+const title = source ? `New purchase order from ${DOC_META[source.doc_type].label.toLowerCase()} ${source.doc_no}` : "New purchase order";
+---
+
+<App title={title}>
+  <PageHeader title={title} back={source ? { href: docHref(source.doc_type, source.id), label: source.doc_no } : { href: DOC_META.purchase_order.listHref, label: "Purchases" }} />
+  <DocumentForm client:load type="purchase_order" {...options} source={source} today={todayISO()} />
+</App>

@@ -20,14 +20,23 @@ interface Props {
   types: DocType[];
   contactLabel: string;
   noun: string;
-  /** Which cards Jurnal shows above the list: bills (unpaid, overdue, paid) or expenses (month, 30 days, open). */
-  variant: "purchase" | "expense";
+  /** Which cards Jurnal shows above the list: bills (unpaid, overdue, paid), expenses (month, 30 days, open), or none. */
+  variant: "purchase" | "expense" | "plain";
+  /** Status filter choices, when not paid / unpaid (orders, quotes, requests: open / closed). */
+  statuses?: { value: string; label: string }[];
+  /** Passed to the table: requests list the staff member and urgency. */
+  requests?: boolean;
+  showBalance?: boolean;
+  dueLabel?: string;
   emptyTitle: string;
   emptyDescription: string;
   /** Show each document's category (first line's account), as Jurnal does for expenses. */
   showCategory?: boolean;
 }
-const { types, contactLabel, noun, variant, emptyTitle, emptyDescription, showCategory = false } = Astro.props;
+const { types, contactLabel, noun, variant, emptyTitle, emptyDescription, showCategory = false, requests = false, showBalance = true, dueLabel } = Astro.props;
+const statuses = Astro.props.statuses ?? [
+  { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Overdue" }, { value: "paid", label: "Paid" }, { value: "void", label: "Void" },
+];
 const url = Astro.url;
 const filtered = Boolean(param(url, "status") || param(url, "q") || param(url, "tag") || param(url, "category"));
 
@@ -51,9 +60,9 @@ const category = param(url, "category");
 const status = param(url, "status");
 ---
 
-<div class="mb-2 grid gap-4 sm:grid-cols-3">
+<div class={variant === "plain" ? "hidden" : "mb-2 grid gap-4 sm:grid-cols-3"}>
   {
-    variant === "purchase" ? (
+    variant === "plain" ? null : variant === "purchase" ? (
       <>
         <StatCard label="Unpaid invoices" value={formatRupiah(stats.open_amount)} hint={`${formatAmount(stats.open_count)} ${noun}`} tone="warning" href={`${url.pathname}?status=unpaid`} />
         <StatCard label="Overdue invoices" value={formatRupiah(stats.overdue_amount)} hint={`${formatAmount(stats.overdue_count)} ${noun}`} tone={stats.overdue_count > 0 ? "negative" : "default"} href={`${url.pathname}?status=overdue`} />
@@ -69,16 +78,13 @@ const status = param(url, "status");
     )
   }
 </div>
-<p class="mb-6 text-right text-xs text-muted-foreground">Balances cover all periods unless stated otherwise.</p>
+{variant === "plain" ? null : <p class="mb-6 text-right text-xs text-muted-foreground">Balances cover all periods unless stated otherwise.</p>}
 
 <Section flush>
   <Filters slot="actions" search={`Search number, ${contactLabel.toLowerCase()}, memo…`}>
     <select name="status" class="field w-44" aria-label="Status">
       <option value="">All status</option>
-      <option value="unpaid" selected={status === "unpaid"}>Unpaid</option>
-      <option value="overdue" selected={status === "overdue"}>Overdue</option>
-      <option value="paid" selected={status === "paid"}>Paid</option>
-      <option value="void" selected={status === "void"}>Void</option>
+      {statuses.map((o) => <option value={o.value} selected={status === o.value}>{o.label}</option>)}
     </select>
     {
       showCategory ? (
@@ -96,7 +102,7 @@ const status = param(url, "status");
   </Filters>
   {
     list.rows.length > 0 ? (
-      <DocumentTable rows={list.rows} contactLabel={contactLabel} showCategory={showCategory} showTags showDue={variant !== "expense"} />
+      <DocumentTable rows={list.rows} contactLabel={contactLabel} showCategory={showCategory} showTags showDue={variant !== "expense"} requests={requests} showBalance={showBalance} dueLabel={dueLabel} />
     ) : (
       <EmptyState title={filtered ? `No matching ${noun}` : emptyTitle} description={filtered ? "Change the filters or search terms." : emptyDescription}>
         <slot name="empty-action" />

@@ -78,6 +78,47 @@ export const DOC_META: Record<DocType, DocMeta> = {
     contactLabel: null, contactKind: "any", lineMode: "account", hasDueDate: false,
     lineCategories: null,
   },
+  purchase_order: {
+    type: "purchase_order", label: "Purchase order", listHref: "/pembelian?tab=order", baseHref: "/pembelian/pesanan",
+    contactLabel: "Vendor", contactKind: "supplier", lineMode: "product", hasDueDate: true,
+    lineCategories: null,
+  },
+  purchase_quote: {
+    type: "purchase_quote", label: "Purchase quote", listHref: "/pembelian?tab=quote", baseHref: "/pembelian/penawaran",
+    contactLabel: "Vendor", contactKind: "supplier", lineMode: "product", hasDueDate: true,
+    lineCategories: null,
+  },
+  purchase_request: {
+    type: "purchase_request", label: "Purchase request", listHref: "/pembelian?tab=request", baseHref: "/pembelian/permintaan",
+    contactLabel: null, contactKind: "supplier", lineMode: "product", hasDueDate: true,
+    lineCategories: null,
+  },
+  purchase_join: {
+    type: "purchase_join", label: "Join invoice", listHref: "/pembelian?tab=join", baseHref: "/pembelian/gabungan",
+    contactLabel: "Vendor", contactKind: "supplier", lineMode: "product", hasDueDate: true,
+    lineCategories: null,
+  },
+};
+
+/** Where to create each kind of purchase, in the order of Jurnal's "Create new purchase" menu. */
+export const PURCHASE_CREATE: { type: DocType; label: string; href: string }[] = [
+  { type: "purchase_invoice", label: "Purchase invoice", href: "/pembelian/baru" },
+  { type: "purchase_join", label: "Join invoice", href: "/pembelian/gabungan/baru" },
+  { type: "purchase_order", label: "Purchase order", href: "/pembelian/pesanan/baru" },
+  { type: "purchase_quote", label: "Purchase quote", href: "/pembelian/penawaran/baru" },
+  { type: "purchase_request", label: "Purchase request", href: "/pembelian/permintaan/baru" },
+];
+
+/** The page that creates a document of this type, optionally from another one. */
+export function createHref(type: DocType, fromId?: string): string {
+  const base = PURCHASE_CREATE.find((c) => c.type === type)?.href ?? `${DOC_META[type].baseHref}/baru`;
+  return fromId ? `${base}?dari=${fromId}` : base;
+}
+
+export const URGENCY: Record<"low" | "medium" | "high", { label: string; tone: "muted" | "warning" | "negative" }> = {
+  low: { label: "Low", tone: "muted" },
+  medium: { label: "Medium", tone: "warning" },
+  high: { label: "High", tone: "negative" },
 };
 
 export function docHref(type: DocType, id: string): string {
@@ -89,7 +130,16 @@ export const DOC_STATUS: Record<DocStatus, { label: string; tone: "warning" | "i
   partial: { label: "Partially paid", tone: "info" },
   paid: { label: "Paid", tone: "positive" },
   void: { label: "Void", tone: "muted" },
+  closed: { label: "Closed", tone: "muted" },
 };
+
+/** Status words for documents that are not paid (order, quote, request): open or closed, never "Unpaid". */
+export function statusLabel(type: DocType, status: DocStatus): string {
+  if (type === "purchase_order" || type === "purchase_quote" || type === "purchase_request") {
+    return status === "open" ? "Open" : DOC_STATUS[status].label;
+  }
+  return DOC_STATUS[status].label;
+}
 
 export const ROLE_LABEL: Record<Role, string> = {
   owner: "Owner",

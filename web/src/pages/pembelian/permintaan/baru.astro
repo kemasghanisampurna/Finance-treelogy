@@ -1,0 +1,17 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import DocumentForm from "@/islands/DocumentForm";
+import { DOC_META } from "@/lib/constants";
+import { todayISO } from "@/lib/format";
+import { formOptions } from "@/lib/pages";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+if (!canWrite(Astro.locals.me.role)) return Astro.redirect(DOC_META.purchase_request.listHref);
+const options = await formOptions(Astro.locals);
+---
+
+<App title="New purchase request">
+  <PageHeader title="New purchase request" back={{ href: DOC_META.purchase_request.listHref, label: "Purchases" }} />
+  <DocumentForm client:load type="purchase_request" {...options} today={todayISO()} />
+</App>

@@ -1,0 +1,19 @@
+---
+import PageHeader from "@/components/PageHeader.astro";
+import JoinInvoiceForm from "@/islands/JoinInvoiceForm";
+import { docHref } from "@/lib/constants";
+import { todayISO } from "@/lib/format";
+import { loadDocumentForm } from "@/lib/pages";
+import { canWrite } from "@/lib/permissions";
+import App from "@/layouts/App.astro";
+
+const found = await loadDocumentForm(Astro.locals, Astro.params.id, ["purchase_join"]);
+if (!found) return Astro.rewrite("/404");
+const { doc, contacts, terms, tags } = found;
+if (!canWrite(Astro.locals.me.role) || doc.status === "void" || doc.status === "paid") return Astro.redirect(docHref(doc.doc_type, doc.id));
+---
+
+<App title={`Edit ${doc.doc_no}`}>
+  <PageHeader title={`Edit ${doc.doc_no}`} back={{ href: docHref(doc.doc_type, doc.id), label: doc.doc_no }} />
+  <JoinInvoiceForm client:load contacts={contacts} terms={terms} tags={tags} initial={doc} today={todayISO()} />
+</App>

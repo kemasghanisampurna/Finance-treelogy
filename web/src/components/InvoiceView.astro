@@ -136,6 +136,8 @@ const dueHint = doc.balance_due > 0 && doc.due_date
         <dt class="text-muted-foreground">Transaction no.</dt><dd class="font-medium">{meta.label} #{doc.doc_no}</dd>
         <dt class="text-muted-foreground">Reference no.</dt><dd>{doc.reference || "–"}</dd>
         {doc.order_no ? <><dt class="text-muted-foreground">Order no.</dt><dd>{doc.order_no}</dd></> : null}
+        {doc.source ? <><dt class="text-muted-foreground">Made from</dt><dd><a href={docHref(doc.source.doc_type, doc.source.id)} class="text-primary hover:underline">{DOC_META[doc.source.doc_type].label} {doc.source.doc_no}</a></dd></> : null}
+        {doc.join ? <><dt class="text-muted-foreground">Join invoice</dt><dd><a href={docHref("purchase_join", doc.join.id)} class="text-primary hover:underline">{doc.join.doc_no}</a></dd></> : null}
         {fx ? <><dt class="text-muted-foreground">Currency</dt><dd>{fx.currency} · {fx.symbol} 1 = Rp {fx.rate.toLocaleString("id-ID")}</dd></> : null}
       </div>
       <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-y-2.5">

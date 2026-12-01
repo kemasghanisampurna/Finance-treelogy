@@ -12,7 +12,7 @@ import { lineTotals, round } from "@/lib/calc";
 import { go, write } from "@/lib/client";
 import { CASH_CATEGORIES, DOC_META, docHref } from "@/lib/constants";
 import { addDays, formatMoney, formatRupiah } from "@/lib/format";
-import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOption, Tax } from "@/lib/types";
+import type { AccountOption, ContactOption, DocType, DocumentDetail, ProductOption, Tax, Urgency } from "@/lib/types";
 
 import Attachments, { PendingFiles, uploadFiles } from "./Attachments";
 import { AccountSelect, ContactSelect, ProductSelect } from "./combobox";
@@ -49,6 +49,8 @@ type Props = {
   today: string;
   /** The document being edited; absent when creating. */
   initial?: DocumentDetail;
+  /** The document this new one is made from (an order from a quote): its vendor and lines fill the form. */
+  source?: DocumentDetail;
   /** Pre-selected cash account when the form was opened from an account's page. */
   defaultCashAccountId?: string | null;
 };
@@ -79,11 +81,20 @@ function KindToggle({ value, onChange, label }: { value: "pct" | "amount"; onCha
  * database repeats on save.
  */
 export default function DocumentForm({
-  type, accounts, contacts, products, taxes, terms = [], paymentMethods = [], tags = [], currencies = [], today, initial, defaultCashAccountId,
+  type, accounts, contacts, products, taxes, terms = [], paymentMethods = [], tags = [], currencies = [], today, initial, source, defaultCashAccountId,
 }: Props) {
   const meta = DOC_META[type];
   const isSale = type === "sales_invoice";
   const isInvoice = isSale || type === "purchase_invoice";
+  // Jurnal's purchase order, quote and request: saved, never booked.
+  const isRequest = type === "purchase_request";
+  const isQuote = type === "purchase_quote";
+  const isOrder = type === "purchase_order";
+  const isPurchaseDoc = isRequest || isQuote || isOrder;
+  const isPurchase = type === "purchase_invoice" || isPurchaseDoc;
+  const priced = !isRequest;
+  // What fills the form: the document being edited, or the one this is made from.
+  const seed = initial ?? source;
   const isTransfer = type === "transfer";
   const isExpense = type === "expense";
   const isCash = type === "receive_money" || type === "spend_money";
@@ -94,49 +105,56 @@ export default function DocumentForm({
   const canDeposit = isInvoice;
 
   // A foreign document's amounts are kept in rupiah; the form shows them in its currency.
-  const initRate = initial?.exchange_rate && initial.currency !== "IDR" ? initial.exchange_rate : 1;
+  const initRate = seed?.exchange_rate && seed.currency !== "IDR" ? seed.exchange_rate : 1;
   const fx = (idr: number | undefined | null) => round((idr ?? 0) / initRate, 2);
-  const [currency, setCurrency] = useState(initial?.currency ?? "IDR");
+  const [currency, setCurrency] = useState(seed?.currency ?? "IDR");
   const [rate, setRate] = useState(initRate);
   const [files, setFiles] = useState<File[]>([]);
   const [date, setDate] = useState(initial?.date ?? today);
-  const [termName, setTermName] = useState(initial?.term_name || (isSale ? "Net 14" : isInvoice ? "Net 30" : "Custom"));
-  const [dueDate, setDueDate] = useState(initial?.due_date ?? addDays(today, isSale ? 14 : isInvoice ? 30 : 0));
-  const [contactId, setContactId] = useState<string | null>(initial?.contact_id ?? null);
-  const [email, setEmail] = useState(initial?.email ?? "");
-  const [billingAddress, setBillingAddress] = useState(initial?.billing_address ?? "");
-  const [shipping, setShipping] = useState(initial?.shipping ?? false);
-  const [shippingAddress, setShippingAddress] = useState(initial?.shipping_address ?? "");
-  const [shippingDate, setShippingDate] = useState(initial?.shipping_date ?? today);
-  const [shipVia, setShipVia] = useState(initial?.ship_via ?? "");
-  const [trackingNo, setTrackingNo] = useState(initial?.tracking_no ?? "");
-  const [shippingFee, setShippingFee] = useState(fx(initial?.shipping_fee));
+  const defaultTerm = isSale ? "Net 14" : isInvoice || isOrder ? "Net 30" : "Custom";
+  const [termName, setTermName] = useState(seed?.term_name || defaultTerm);
+  const termDays = (name: string) => terms.find((x) => x.name === name)?.days ?? (isSale ? 14 : isInvoice || isOrder ? 30 : isQuote ? 14 : 7);
+  // A new document made from another starts today: its due date counts from today, not from the source's.
+  const [dueDate, setDueDate] = useState(initial?.due_date ?? addDays(today, termDays(seed?.term_name || defaultTerm)));
+  const [requester, setRequester] = useState(seed?.requester ?? "");
+  const [urgency, setUrgency] = useState<Urgency>(seed?.urgency ?? "medium");
+  const [budgetYear, setBudgetYear] = useState<number>(seed?.budget_year ?? Number(today.slice(0, 4)));
+  const [contactId, setContactId] = useState<string | null>(seed?.contact_id ?? null);
+  // A request's e-mail is its staff member's, not the vendor's.
+  const [email, setEmail] = useState(source?.doc_type === "purchase_request" ? "" : (seed?.email ?? ""));
+  const [billingAddress, setBillingAddress] = useState(seed?.billing_address ?? "");
+  const [shipping, setShipping] = useState(seed?.shipping ?? false);
+  const [shippingAddress, setShippingAddress] = useState(seed?.shipping_address ?? "");
+  const [shippingDate, setShippingDate] = useState(seed?.shipping_date ?? today);
+  const [shipVia, setShipVia] = useState(seed?.ship_via ?? "");
+  const [trackingNo, setTrackingNo] = useState(seed?.tracking_no ?? "");
+  const [shippingFee, setShippingFee] = useState(fx(seed?.shipping_fee));
   const [docNo, setDocNo] = useState(initial?.doc_no ?? "");
   const [payLater, setPayLater] = useState(isExpense && Boolean(initial) && !initial?.cash_account_id);
-  const [paymentMethod, setPaymentMethod] = useState(initial?.payment_method ?? "");
-  const [cashAccountId, setCashAccountId] = useState<string | null>(initial?.cash_account_id ?? defaultCashAccountId ?? null);
-  const [toAccountId, setToAccountId] = useState<string | null>(initial?.to_account_id ?? null);
-  const [amount, setAmount] = useState(isTransfer ? fx(initial?.total) : 0);
-  const [includesTax, setIncludesTax] = useState(initial?.price_includes_tax ?? false);
-  const [reference, setReference] = useState(initial?.reference ?? "");
-  const [message, setMessage] = useState(initial?.message ?? "");
-  const [memo, setMemo] = useState(initial?.memo ?? "");
-  const [tagIds, setTagIds] = useState<string[]>(() => (initial?.tag_list ?? []).map((t) => t.id));
-  const [discountType, setDiscountType] = useState<"pct" | "amount">(initial?.discount_type ?? "pct");
-  const [discountValue, setDiscountValue] = useState(initial?.discount_type === "amount" ? fx(initial?.discount_value) : (initial?.discount_value ?? 0));
-  const [withholding, setWithholding] = useState((initial?.withholding_amount ?? 0) > 0);
-  const [whType, setWhType] = useState<"pct" | "amount">(initial?.withholding_type ?? "amount");
-  const [whValue, setWhValue] = useState(initial?.withholding_type === "pct" ? (initial?.withholding_value ?? 0) : fx(initial?.withholding_value));
-  const [whAccountId, setWhAccountId] = useState<string | null>(initial?.withholding_account_id ?? null);
-  const [deposit, setDeposit] = useState((initial?.deposit_amount ?? 0) > 0);
-  const [depositAmount, setDepositAmount] = useState(fx(initial?.deposit_amount));
-  const [depositAccountId, setDepositAccountId] = useState<string | null>(initial?.deposit_account_id ?? null);
+  const [paymentMethod, setPaymentMethod] = useState(seed?.payment_method ?? "");
+  const [cashAccountId, setCashAccountId] = useState<string | null>(seed?.cash_account_id ?? defaultCashAccountId ?? null);
+  const [toAccountId, setToAccountId] = useState<string | null>(seed?.to_account_id ?? null);
+  const [amount, setAmount] = useState(isTransfer ? fx(seed?.total) : 0);
+  const [includesTax, setIncludesTax] = useState(seed?.price_includes_tax ?? false);
+  const [reference, setReference] = useState(seed?.reference ?? "");
+  const [message, setMessage] = useState(seed?.message ?? "");
+  const [memo, setMemo] = useState(seed?.memo ?? "");
+  const [tagIds, setTagIds] = useState<string[]>(() => (seed?.tag_list ?? []).map((t) => t.id));
+  const [discountType, setDiscountType] = useState<"pct" | "amount">(seed?.discount_type ?? "pct");
+  const [discountValue, setDiscountValue] = useState(seed?.discount_type === "amount" ? fx(seed?.discount_value) : (seed?.discount_value ?? 0));
+  const [withholding, setWithholding] = useState((seed?.withholding_amount ?? 0) > 0);
+  const [whType, setWhType] = useState<"pct" | "amount">(seed?.withholding_type ?? "amount");
+  const [whValue, setWhValue] = useState(seed?.withholding_type === "pct" ? (seed?.withholding_value ?? 0) : fx(seed?.withholding_value));
+  const [whAccountId, setWhAccountId] = useState<string | null>(seed?.withholding_account_id ?? null);
+  const [deposit, setDeposit] = useState((seed?.deposit_amount ?? 0) > 0);
+  const [depositAmount, setDepositAmount] = useState(fx(seed?.deposit_amount));
+  const [depositAccountId, setDepositAccountId] = useState<string | null>(seed?.deposit_account_id ?? null);
   const [lines, setLines] = useState<Line[]>(() =>
-    initial && initial.lines.length > 0
-      ? initial.lines.map((line, i) => ({
+    seed && seed.lines.length > 0
+      ? seed.lines.map((line, i) => ({
           key: nextKey++, product_id: line.product_id, account_id: line.account_id, description: line.description,
           qty: line.qty, unit: line.unit ?? "", discount_pct: line.discount_pct, tax_id: line.tax_id,
-          unit_price: initRate === 1 ? line.unit_price : (initial.fx_prices?.[i] ?? fx(line.unit_price)),
+          unit_price: initRate === 1 ? line.unit_price : (seed.fx_prices?.[i] ?? fx(line.unit_price)),
         }))
       : [blankLine(), blankLine()],
   );
@@ -162,12 +180,15 @@ export default function DocumentForm({
     const wh = canWithhold && withholding && whValue > 0 ? round(whType === "pct" ? (total * Math.min(whValue, 100)) / 100 : whValue, 2) : 0;
     const dep = canDeposit && deposit ? depositAmount : 0;
     const paidBefore = initial ? initial.amount_paid - (initial.withholding_amount ?? 0) - (initial.deposit_amount ?? 0) : 0;
-    return { subtotal, tax, lineDiscount: round(lineDiscount, 2), discount, fee, total, wh, dep, due: round(total - wh - dep - (isInvoice ? paidBefore : 0), 2) };
+    const items = lines.reduce((n, line) => n + (line.product_id || line.description.trim() ? line.qty || 1 : 0), 0);
+    return { subtotal, tax, lineDiscount: round(lineDiscount, 2), discount, fee, total, wh, dep, items, due: round(total - wh - dep - (isInvoice ? paidBefore : 0), 2) };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rateOf only reads `taxes`
   }, [lines, includesTax, taxes, discountType, discountValue, shipping, shippingFee, withholding, whType, whValue, deposit, depositAmount, amount]);
 
   const needsCash = isCash || isTransfer || (isExpense && !payLater);
-  const showDue = isInvoice || (isExpense && payLater);
+  const showDue = isInvoice || (isExpense && payLater) || isPurchaseDoc;
+  const hasTerm = isInvoice || (isExpense && payLater) || isOrder;
+  const needsVendor = isInvoice || isOrder || isQuote;
   const cashLabel = { receive_money: "Deposit to", spend_money: "Pay from", transfer: "Transfer from", expense: "Pay from" }[type as string] ?? "Cash/bank account";
   const cur = currencies.find((c) => c.code === currency);
   const symbol = cur?.symbol ?? currency;
@@ -187,7 +208,7 @@ export default function DocumentForm({
     if (!product) return patch(key, { product_id: null });
     patch(key, {
       product_id: product.id, description: product.name, unit: product.unit,
-      unit_price: type === "purchase_invoice" ? product.buy_price || product.unit_cost : product.sell_price,
+      unit_price: isPurchase ? product.buy_price || product.unit_cost : product.sell_price,
       account_id: null, // the server takes the product's own account
     });
   }
@@ -197,7 +218,7 @@ export default function DocumentForm({
     if (!c) return;
     if (!email && c.email) setEmail(c.email);
     if (!billingAddress && c.address) setBillingAddress(c.address);
-    if (isInvoice && c.default_term) applyTerm(c.default_term, date);
+    if ((isInvoice || isOrder) && c.default_term) applyTerm(c.default_term, date);
   }
   function applyTerm(name: string, from: string) {
     setTermName(name);
@@ -212,7 +233,9 @@ export default function DocumentForm({
   async function submit(event: SubmitLike) {
     event.preventDefault();
     setError(null);
-    if (meta.contactLabel && isInvoice && !contactId) return setError(`Choose a ${meta.contactLabel.toLowerCase()} first.`);
+    if (meta.contactLabel && needsVendor && !contactId) return setError(`Choose a ${meta.contactLabel.toLowerCase()} first.`);
+    if (isRequest && !requester.trim()) return setError("Enter the procurement staff who asks for it.");
+    if (isRequest && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Enter a valid email for the procurement staff.");
     if (needsCash && !cashAccountId) return setError(`Choose the account to ${cashLabel.toLowerCase()}.`);
     if (isTransfer && amount <= 0) return setError("Enter the transfer amount.");
     if (t.wh > 0 && !whAccountId) return setError("Choose the account the withholding is recorded on.");
@@ -220,7 +243,16 @@ export default function DocumentForm({
     if (!isTransfer && t.due < 0) return setError("Withholding and deposit are more than the total.");
 
     setPending(true);
-    const result = await write<string>("document.save", {
+    const result = isPurchaseDoc ? await write<string>("purchase_doc.save", {
+      id: initial?.id, doc_type: type, doc_no: docNo.trim(), date, due_date: dueDate || null, term_name: isOrder ? termName : "",
+      contact_id: isRequest ? null : contactId, email: email.trim(), billing_address: billingAddress,
+      requester: requester.trim(), urgency, budget_year: isRequest ? budgetYear : null,
+      price_includes_tax: includesTax, reference, message, memo, tag_ids: tagIds, source_id: initial ? undefined : source?.id,
+      lines: lines.map((line) => ({
+        product_id: line.product_id, account_id: isRequest ? null : line.account_id, description: line.description, qty: line.qty,
+        unit: line.unit, unit_price: priced ? line.unit_price : 0, tax_id: priced ? line.tax_id : null,
+      })),
+    }) : await write<string>("document.save", {
       id: initial?.id, doc_type: type, doc_no: docNo.trim(), date, currency, exchange_rate: foreign ? rate : 1,
       due_date: showDue ? dueDate : null, term_name: showDue ? termName : "",
       contact_id: contactId, email, billing_address: billingAddress,
@@ -232,7 +264,7 @@ export default function DocumentForm({
       discount_type: discountType, discount_value: isSale ? discountValue : 0,
       withholding_type: whType, withholding_value: canWithhold && withholding ? whValue : 0, withholding_account_id: whAccountId,
       deposit_amount: canDeposit && deposit ? depositAmount : 0, deposit_account_id: depositAccountId,
-      amount: isTransfer ? amount : undefined,
+      amount: isTransfer ? amount : undefined, source_id: initial ? undefined : source?.id,
       lines: isTransfer ? [] : lines.map((line) => ({
         product_id: line.product_id, account_id: line.account_id, description: line.description, qty: line.qty,
         unit: line.unit, unit_price: line.unit_price, discount_pct: isSale ? line.discount_pct : 0, tax_id: line.tax_id,
@@ -282,14 +314,30 @@ export default function DocumentForm({
             ) : null}
             {contactWord ? (
               <div className={field}>
-                <Label htmlFor="doc-contact">{contactWord}{isInvoice || (isExpense && payLater) ? <span className="text-negative"> *</span> : null}</Label>
-                <ContactSelect id="doc-contact" contacts={contacts} kind={meta.contactKind} value={contactId} onChange={pickContact} clearable={!isInvoice} />
+                <Label htmlFor="doc-contact">{contactWord}{needsVendor || (isExpense && payLater) ? <span className="text-negative"> *</span> : null}</Label>
+                <ContactSelect id="doc-contact" contacts={contacts} kind={meta.contactKind} value={contactId} onChange={pickContact} clearable={!needsVendor} />
               </div>
             ) : null}
-            {isInvoice ? (
+            {isRequest ? (
               <div className={field}>
-                <Label htmlFor="doc-email">Email</Label>
+                <Label htmlFor="doc-requester">Procurement staff<span className="text-negative"> *</span></Label>
+                <Input id="doc-requester" value={requester} onChange={(e) => setRequester(e.target.value)} maxLength={120} placeholder="Who asks for the goods" autoComplete="off" />
+              </div>
+            ) : null}
+            {isInvoice || isPurchaseDoc ? (
+              <div className={field}>
+                <Label htmlFor="doc-email">Email{isRequest ? <span className="text-negative"> *</span> : null}</Label>
                 <Input id="doc-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="off" />
+              </div>
+            ) : null}
+            {isRequest ? (
+              <div className={field}>
+                <Label htmlFor="doc-urgency">Urgency level<span className="text-negative"> *</span></Label>
+                <select id="doc-urgency" className="field" value={urgency} onChange={(e) => setUrgency(e.target.value as Urgency)}>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
               </div>
             ) : null}
             {isSale ? (
@@ -299,15 +347,15 @@ export default function DocumentForm({
             ) : null}
           </div>
           <div className="text-left lg:text-right">
-            <p className="text-sm text-muted-foreground">Total</p>
-            <p className="num text-3xl font-semibold tracking-tight">{money(t.total)}</p>
+            <p className="text-sm text-muted-foreground">{priced ? "Total" : "Total items"}</p>
+            <p className="num text-3xl font-semibold tracking-tight">{priced ? money(t.total) : t.items.toLocaleString("id-ID")}</p>
             {foreign ? <p className="num text-xs text-muted-foreground">≈ {formatRupiah(t.total * rate)}</p> : null}
           </div>
         </div>
 
         {/* Dates, numbers, tags */}
         <div className="grid gap-4 border-t border-dashed p-5 sm:grid-cols-2 xl:grid-cols-4">
-          {isInvoice || isExpense ? (
+          {isInvoice || isExpense || isOrder || isQuote ? (
             <div className={`${field} xl:row-span-2`}>
               <Label htmlFor="doc-billing">Billing address</Label>
               <Textarea id="doc-billing" value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} rows={4} maxLength={500} placeholder="e.g. Jl. Raya Ubud No. 12, Gianyar" />
@@ -320,25 +368,33 @@ export default function DocumentForm({
           {showDue ? (
             <>
               <div className={field}>
-                <Label htmlFor="doc-due">Due date</Label>
+                <Label htmlFor="doc-due">{isQuote ? "Expiry date" : "Due date"}</Label>
                 <Input id="doc-due" type="date" value={dueDate ?? ""} min={date} onChange={(e) => { setDueDate(e.target.value); setTermName("Custom"); }} />
               </div>
-              <div className={field}>
-                <Label htmlFor="doc-term">Term</Label>
-                <select id="doc-term" className="field" value={termName} onChange={(e) => applyTerm(e.target.value, date)}>
-                  {activeTerms.some((x) => x.name === termName) ? null : <option value={termName}>{termName}</option>}
-                  {activeTerms.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
-                </select>
-              </div>
+              {hasTerm ? (
+                <div className={field}>
+                  <Label htmlFor="doc-term">Term</Label>
+                  <select id="doc-term" className="field" value={termName} onChange={(e) => applyTerm(e.target.value, date)}>
+                    {activeTerms.some((x) => x.name === termName) ? null : <option value={termName}>{termName}</option>}
+                    {activeTerms.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+                  </select>
+                </div>
+              ) : null}
             </>
           ) : null}
           <div className={field}>
             <Label htmlFor="doc-no">{isExpense ? "Expense no." : "Transaction no."}</Label>
             <Input id="doc-no" value={docNo} onChange={(e) => setDocNo(e.target.value)} maxLength={60} placeholder="Auto" autoComplete="off" />
           </div>
-          {isInvoice || isCash || isExpense ? (
+          {isRequest ? (
             <div className={field}>
-              <Label htmlFor="doc-ref">{isSale ? "Customer reference no." : type === "purchase_invoice" ? "Vendor reference no." : "Reference no."}</Label>
+              <Label htmlFor="doc-budget">Related budget year</Label>
+              <NumberInput id="doc-budget" value={budgetYear} onChange={(v) => setBudgetYear(Math.round(v))} />
+            </div>
+          ) : null}
+          {isInvoice || isCash || isExpense || isOrder || isQuote ? (
+            <div className={field}>
+              <Label htmlFor="doc-ref">{isSale ? "Customer reference no." : isPurchase ? "Vendor reference no." : "Reference no."}</Label>
               <Input id="doc-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Optional" />
             </div>
           ) : null}
@@ -402,7 +458,7 @@ export default function DocumentForm({
                 </div>
               ) : null}
             </div>
-            {activeTaxes.length > 0 ? (
+            {activeTaxes.length > 0 && priced ? (
               <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                 <Switch checked={includesTax} onCheckedChange={setIncludesTax} />Price includes tax
               </label>
@@ -414,10 +470,10 @@ export default function DocumentForm({
                 <tr>
                   <th className={productMode ? "w-[24%]" : "w-[30%]"}>{productMode ? "Product" : isExpense ? "Expense account" : type === "receive_money" ? "Receive from (account)" : "Payment for (account)"}</th>
                   <th>Description</th>
-                  {productMode ? <><th className="right w-20">Qty</th><th className="w-20">Units</th><th className="right w-36">Unit price</th></> : null}
+                  {productMode ? <><th className="right w-20">Qty</th><th className="w-20">Units</th>{priced ? <th className="right w-36">Unit price</th> : null}</> : null}
                   {isSale ? <th className="right w-20">Disc. %</th> : null}
-                  {activeTaxes.length > 0 ? <th className="w-32">Tax</th> : null}
-                  <th className="right w-36">Amount</th>
+                  {activeTaxes.length > 0 && priced ? <th className="w-32">Tax</th> : null}
+                  {priced ? <th className="right w-36">Amount</th> : null}
                   <th className="w-10"><span className="sr-only">Remove line</span></th>
                 </tr>
               </thead>
@@ -431,7 +487,7 @@ export default function DocumentForm({
                         {productMode ? (
                           <>
                             <ProductSelect aria-label={`Product, line ${n}`} products={products} value={line.product_id} onChange={(id) => pickProduct(line.key, id)} clearable placeholder="Choose a product" />
-                            {line.product_id ? null : (
+                            {line.product_id || isRequest ? null : (
                               <AccountSelect aria-label={`Account, line ${n}`} accounts={accounts} categories={meta.lineCategories ?? undefined} value={line.account_id} onChange={(id) => patch(line.key, { account_id: id })} clearable placeholder="…or an account" />
                             )}
                           </>
@@ -444,11 +500,11 @@ export default function DocumentForm({
                         <>
                           <td><NumberInput aria-label={`Quantity, line ${n}`} value={line.qty} onChange={(qty) => patch(line.key, { qty })} /></td>
                           <td><Input aria-label={`Unit, line ${n}`} value={line.unit} onChange={(e) => patch(line.key, { unit: e.target.value })} maxLength={20} placeholder="pcs" /></td>
-                          <td><MoneyInput aria-label={`Unit price, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price })} /></td>
+                          {priced ? <td><MoneyInput aria-label={`Unit price, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price })} /></td> : null}
                         </>
                       ) : null}
                       {isSale ? <td><NumberInput aria-label={`Discount, line ${n}`} value={line.discount_pct} max={100} onChange={(discount_pct) => patch(line.key, { discount_pct })} /></td> : null}
-                      {activeTaxes.length > 0 ? (
+                      {activeTaxes.length > 0 && priced ? (
                         <td>
                           <select aria-label={`Tax, line ${n}`} className="field" value={line.tax_id ?? ""} onChange={(e) => patch(line.key, { tax_id: e.target.value || null })}>
                             <option value="">No tax</option>
@@ -456,11 +512,13 @@ export default function DocumentForm({
                           </select>
                         </td>
                       ) : null}
-                      <td>
-                        {productMode
-                          ? <p className="num pt-2 text-right font-medium">{money(includesTax ? lt.gross : lt.amount).replace(/^\S+ /, "")}</p>
-                          : <MoneyInput aria-label={`Amount, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price, qty: 1 })} />}
-                      </td>
+                      {priced ? (
+                        <td>
+                          {productMode
+                            ? <p className="num pt-2 text-right font-medium">{money(includesTax ? lt.gross : lt.amount).replace(/^\S+ /, "")}</p>
+                            : <MoneyInput aria-label={`Amount, line ${n}`} value={line.unit_price} onChange={(unit_price) => patch(line.key, { unit_price, qty: 1 })} />}
+                        </td>
+                      ) : null}
                       <td>
                         <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${n}`} disabled={lines.length === 1}
                           onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>
@@ -482,15 +540,15 @@ export default function DocumentForm({
       {/* Message and memo beside the totals */}
       <section className="grid gap-6 md:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="space-y-4">
-          {isInvoice ? (
+          {isInvoice || isPurchaseDoc ? (
             <div className={field}>
               <Label htmlFor="doc-message">Message</Label>
-              <Textarea id="doc-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={1000} placeholder={isSale ? "Shown to the customer on the invoice" : "Note for the vendor"} />
+              <Textarea id="doc-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={1000} placeholder={isSale ? "Shown to the customer on the invoice" : isRequest ? "What the goods are for" : "Note for the vendor"} />
             </div>
           ) : null}
           <div className={field}>
             <Label htmlFor="doc-memo">Memo</Label>
-            <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} maxLength={500} placeholder="Internal note, also recorded in the journal" />
+            <Textarea id="doc-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} maxLength={500} placeholder={isPurchaseDoc ? "Internal note" : "Internal note, also recorded in the journal"} />
           </div>
           <div className={field}>
             <p className="text-sm font-medium">Attachments</p>
@@ -500,7 +558,13 @@ export default function DocumentForm({
           </div>
         </div>
 
-        {isTransfer ? null : (
+        {isRequest ? (
+          <div className="card h-fit p-4">
+            <dl className="text-sm">
+              <div className="flex justify-between gap-4 text-base font-semibold"><dt>Total items</dt><dd className="num">{t.items.toLocaleString("id-ID")}</dd></div>
+            </dl>
+          </div>
+        ) : isTransfer ? null : (
           <div className="card h-fit p-4">
             <dl className="space-y-2.5 text-sm">
               <div className="flex justify-between gap-4 font-medium"><dt>Subtotal</dt><dd className="num">{money(t.subtotal)}</dd></div>

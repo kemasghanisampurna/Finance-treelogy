@@ -115,8 +115,13 @@ export type ProductOption = {
   is_active: boolean;
 };
 
-export type DocType = "sales_invoice" | "purchase_invoice" | "expense" | "receive_money" | "spend_money" | "transfer";
-export type DocStatus = "open" | "partial" | "paid" | "void";
+export type DocType =
+  | "sales_invoice" | "purchase_invoice" | "expense" | "receive_money" | "spend_money" | "transfer"
+  | "purchase_order" | "purchase_quote" | "purchase_request" | "purchase_join";
+/** Purchase documents that book nothing (Jurnal's order, quote and request). */
+export type PurchaseDocType = "purchase_order" | "purchase_quote" | "purchase_request";
+export type DocStatus = "open" | "partial" | "paid" | "void" | "closed";
+export type Urgency = "" | "low" | "medium" | "high";
 
 export type DocumentListRow = {
   id: string;
@@ -140,6 +145,8 @@ export type DocumentListRow = {
   category?: string | null;
   category_id?: string | null;
   tags?: string[];
+  urgency?: Urgency;
+  requester?: string;
 };
 
 /** A row of a document list, or a journal entry on expense accounts (Jurnal's expense list shows those too). */
@@ -154,9 +161,9 @@ export type DocumentLine = {
   product_id: string | null;
   sku: string | null;
   product_name: string | null;
-  account_id: string;
-  account_code: string;
-  account_name: string;
+  account_id: string | null;
+  account_code: string | null;
+  account_name: string | null;
   description: string;
   qty: number;
   unit_price: number;
@@ -248,6 +255,24 @@ export type DocumentDetail = Omit<DocumentListRow, "cash_account_name" | "to_acc
   }[];
   journal: JournalEntry | null;
   tag_list?: { id: string; name: string }[];
+  requester?: string;
+  urgency?: Urgency;
+  budget_year?: number | null;
+  /** The document this one was made from (an order from a quote). */
+  source?: { id: string; doc_type: DocType; doc_no: string } | null;
+  /** Documents made from this one. */
+  derived?: { id: string; doc_type: DocType; doc_no: string; status: DocStatus; date: string }[];
+  /** What this document may be turned into. */
+  next_kinds?: DocType[];
+  /** The join invoice a purchase invoice is gathered into. */
+  join?: { id: string; doc_no: string } | null;
+  /** A join invoice's purchase invoices. */
+  joined?: JoinedInvoice[];
+};
+
+export type JoinedInvoice = {
+  id: string; doc_no: string; date: string; due_date: string | null; status: DocStatus;
+  total: number; balance_due: number; memo: string; reference: string; join_id?: string | null;
 };
 
 export type Tag = { id: string; name: string; is_active: boolean; documents: number };

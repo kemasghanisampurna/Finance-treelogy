@@ -1,0 +1,226 @@
+---
+/**
+ * A purchase request, quote or order, read as Jurnal shows one. None of them is
+ * booked; each can be turned into the next document (request → quote or order,
+ * quote → order or invoice, order → invoice), which closes it.
+ */
+import { ArrowRightIcon, ArrowUpRightIcon, MailIcon, PencilIcon, PrinterIcon } from "lucide-react";
+
+import ConfirmButton from "@/islands/ConfirmButton";
+import Attachments from "@/islands/Attachments";
+import TagPicker from "@/islands/TagPicker";
+import { DOC_META, URGENCY, createHref, docHref, statusLabel } from "@/lib/constants";
+import { formatDate, formatDateTime, formatQty, todayISO } from "@/lib/format";
+import { canWrite } from "@/lib/permissions";
+import type { DocumentDetail, Tag } from "@/lib/types";
+
+import Badge from "./Badge.astro";
+import Money from "./Money.astro";
+import PageHeader from "./PageHeader.astro";
+
+interface Props {
+  doc: DocumentDetail;
+  tags?: Tag[];
+}
+const { doc, tags = [] } = Astro.props;
+const me = Astro.locals.me;
+const meta = DOC_META[doc.doc_type];
+const isRequest = doc.doc_type === "purchase_request";
+const isQuote = doc.doc_type === "purchase_quote";
+const writable = canWrite(me.role);
+const editable = writable && doc.status === "open";
+const docTags = doc.tag_list ?? [];
+const email = doc.email || doc.contact_email || null;
+const billing = doc.billing_address || doc.contact_address || null;
+const hasTax = doc.lines.some((l) => l.tax_id);
+const items = doc.lines.reduce((n, l) => n + l.qty, 0);
+const expired = doc.status === "open" && Boolean(doc.due_date) && doc.due_date! < todayISO();
+const tone = doc.status === "open" ? (expired ? "negative" : "info") : "muted";
+const badge = doc.status === "open" && expired ? (isQuote ? "Expired" : "Overdue") : statusLabel(doc.doc_type, doc.status);
+const nextKinds = editable ? (doc.next_kinds ?? []) : [];
+const liveDerived = (doc.derived ?? []).filter((d) => d.status !== "void");
+---
+
+<PageHeader title={`${meta.label} ${doc.doc_no}`} back={{ href: meta.listHref, label: "Purchases" }}>
+  <span slot="title-extra" class="ml-3 align-middle"><Badge tone={tone}>{badge}</Badge></span>
+  <Fragment slot="actions">
+    <button type="button" class="btn btn-outline" onclick="window.print()"><PrinterIcon aria-hidden="true" />Print</button>
+    {
+      editable ? (
+        <>
+          <a href={`${docHref(doc.doc_type, doc.id)}/ubah`} class="btn btn-outline"><PencilIcon aria-hidden="true" />Edit</a>
+          <ConfirmButton client:idle op="document.void" args={{ id: doc.id }} label="Void"
+            title={`Void ${meta.label.toLowerCase()} ${doc.doc_no}?`}
+            description="It no longer counts as open. Nothing was booked for it, so the ledger does not change. The number stays on record."
+            confirmLabel="Yes, void" withReason success={`${doc.doc_no} voided.`} />
+        </>
+      ) : null
+    }
+    {nextKinds.map((kind) => (
+      <a href={createHref(kind, doc.id)} class="btn btn-primary">Create {DOC_META[kind].label.toLowerCase()}<ArrowRightIcon aria-hidden="true" /></a>
+    ))}
+  </Fragment>
+</PageHeader>
+
+{
+  doc.status === "void" ? (
+    <p class="card mb-6 p-3 text-muted-foreground">Voided {formatDateTime(doc.voided_at)}{doc.void_reason ? ` · reason: ${doc.void_reason}` : ""}.</p>
+  ) : doc.status === "closed" ? (
+    <p class="card mb-6 p-3 text-muted-foreground">
+      Closed: turned into {liveDerived.map((d, i) => <>{i > 0 ? ", " : ""}<a href={docHref(d.doc_type, d.id)} class="font-medium text-primary hover:underline">{DOC_META[d.doc_type].label.toLowerCase()} {d.doc_no}</a></>)}.
+      Voiding that opens this {meta.label.toLowerCase()} again.
+    </p>
+  ) : null
+}
+
+<div class="space-y-6">
+  <section class="card">
+    <div class="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
+      <div class="min-w-0 space-y-3">
+        {
+          isRequest ? (
+            <div>
+              <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Procurement staff</p>
+              <p class="mt-0.5 text-lg font-semibold">{doc.requester || "–"}</p>
+            </div>
+          ) : (
+            <div>
+              <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Vendor</p>
+              {doc.contact_id
+                ? <a href={`/kontak/${doc.contact_id}`} class="mt-0.5 inline-flex items-center gap-1 text-lg font-semibold text-primary hover:underline">{doc.contact_name}<ArrowUpRightIcon className="size-4" aria-hidden="true" /></a>
+                : <p class="mt-0.5 text-lg font-semibold">–</p>}
+            </div>
+          )
+        }
+        <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div class="min-w-0">
+            <dt class="text-muted-foreground">Email</dt>
+            <dd class="mt-0.5 [overflow-wrap:anywhere]">{email ? <a href={`mailto:${email}`} class="inline-flex items-center gap-1.5 hover:underline"><MailIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />{email}</a> : "–"}</dd>
+          </div>
+          {
+            isRequest ? (
+              <div>
+                <dt class="text-muted-foreground">Urgency level</dt>
+                <dd class="mt-0.5">{doc.urgency ? <Badge tone={URGENCY[doc.urgency].tone}>{URGENCY[doc.urgency].label}</Badge> : "–"}</dd>
+              </div>
+            ) : (
+              <div class="min-w-0">
+                <dt class="text-muted-foreground">Vendor address</dt>
+                <dd class="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{billing ?? "–"}</dd>
+              </div>
+            )
+          }
+        </dl>
+      </div>
+      <div class="rounded-lg border bg-muted/40 p-4">
+        <p class="text-sm text-muted-foreground">{isRequest ? "Total items" : "Total"}</p>
+        <p class="num mt-1 text-3xl font-semibold tracking-tight">{isRequest ? formatQty(items) : <Money value={doc.total} prefix />}</p>
+        <p class="mt-2 text-xs text-muted-foreground">Not booked: {isRequest ? "a request" : isQuote ? "a quote" : "an order"} does not touch the ledger. Only the purchase invoice does.</p>
+      </div>
+    </div>
+
+    <dl class="grid gap-x-8 gap-y-4 border-t border-dashed px-5 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2.5">
+        <dt class="text-muted-foreground">Transaction date</dt><dd>{formatDate(doc.date)}</dd>
+        <dt class="text-muted-foreground">{isQuote ? "Expiry date" : "Due date"}</dt><dd>{doc.due_date ? formatDate(doc.due_date) : "–"}</dd>
+        {doc.term_name ? <><dt class="text-muted-foreground">Term</dt><dd>{doc.term_name}</dd></> : null}
+        {isRequest ? <><dt class="text-muted-foreground">Budget year</dt><dd>{doc.budget_year ?? "–"}</dd></> : null}
+      </div>
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2.5 [&_dd]:[overflow-wrap:anywhere]">
+        <dt class="text-muted-foreground">Transaction no.</dt><dd class="font-medium">{meta.label} #{doc.doc_no}</dd>
+        {isRequest ? null : <><dt class="text-muted-foreground">Vendor ref. no.</dt><dd>{doc.reference || "–"}</dd></>}
+        {doc.source ? <><dt class="text-muted-foreground">Made from</dt><dd><a href={docHref(doc.source.doc_type, doc.source.id)} class="text-primary hover:underline">{DOC_META[doc.source.doc_type].label} {doc.source.doc_no}</a></dd></> : null}
+      </div>
+      <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-y-2.5">
+        <dt class="pt-0.5 text-muted-foreground">Tags</dt>
+        <dd class="flex flex-wrap items-center gap-1.5">
+          {docTags.map((tag) => <span class="rounded-md bg-muted px-2 py-0.5">{tag.name}</span>)}
+          {docTags.length === 0 && !writable ? "–" : null}
+          {writable && doc.status !== "void" ? <TagPicker client:idle documentId={doc.id} selected={docTags} tags={tags} /> : null}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="tbl min-w-[640px]">
+        <thead>
+          <tr>
+            <th>Product</th><th>Description</th><th class="right">Qty</th><th>Units</th>
+            {isRequest ? null : <><th class="right">Unit price</th>{hasTax ? <th>Tax</th> : null}<th class="right">Amount</th></>}
+          </tr>
+        </thead>
+        <tbody>
+          {doc.lines.map((line) => (
+            <tr>
+              <td class="max-w-64">
+                {line.product_id
+                  ? <a href={`/produk/${line.product_id}`} class="rowlink">{line.product_name}</a>
+                  : <span class="font-medium">{line.account_name ?? line.description}</span>}
+                <span class="block font-mono text-xs text-muted-foreground">{line.product_id ? line.sku : (line.account_code ?? "")}</span>
+              </td>
+              <td class="max-w-80 text-muted-foreground">{line.description && line.description !== line.product_name ? line.description : "–"}</td>
+              <td class="right num">{formatQty(line.qty)}</td>
+              <td>{line.unit || "–"}</td>
+              {isRequest ? null : (
+                <>
+                  <td class="right"><Money value={line.unit_price} /></td>
+                  {hasTax ? <td>{line.tax_name ?? "–"}</td> : null}
+                  <td class="right font-medium"><Money value={line.tax_id && doc.price_includes_tax ? line.amount + line.tax_amount : line.amount} /></td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card grid gap-8 p-5 md:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+    <dl class="grid h-fit grid-cols-[6rem_minmax(0,1fr)] gap-y-3 text-sm [&_dd]:[overflow-wrap:anywhere]">
+      <dt class="text-muted-foreground">Message</dt><dd class="whitespace-pre-line">{doc.message || "–"}</dd>
+      <dt class="text-muted-foreground">Memo</dt><dd class="whitespace-pre-line">{doc.memo || "–"}</dd>
+    </dl>
+    {
+      isRequest ? (
+        <dl class="text-sm"><div class="flex justify-between gap-4 text-base font-semibold"><dt>Total items</dt><dd class="num">{formatQty(items)}</dd></div></dl>
+      ) : (
+        <dl class="space-y-2.5 text-sm">
+          <div class="flex justify-between gap-4"><dt class="font-medium">Subtotal</dt><dd class="font-medium"><Money value={doc.subtotal} prefix /></dd></div>
+          {hasTax ? <div class="flex justify-between gap-4"><dt class="text-muted-foreground">Tax{doc.price_includes_tax ? " (included)" : ""}</dt><dd><Money value={doc.tax_total} prefix /></dd></div> : null}
+          <div class="flex justify-between gap-4 border-t border-dashed pt-2.5 text-base font-semibold"><dt>Total</dt><dd><Money value={doc.total} prefix /></dd></div>
+        </dl>
+      )
+    }
+  </section>
+
+  {
+    (doc.derived ?? []).length > 0 ? (
+      <section class="card overflow-hidden">
+        <h2 class="border-b px-4 py-3 font-semibold">Made from this {meta.label.toLowerCase()}</h2>
+        <table class="tbl">
+          <thead><tr><th>Date</th><th>Document</th><th>Status</th></tr></thead>
+          <tbody>
+            {(doc.derived ?? []).map((d) => (
+              <tr data-href={docHref(d.doc_type, d.id)}>
+                <td class="whitespace-nowrap">{formatDate(d.date)}</td>
+                <td><a href={docHref(d.doc_type, d.id)} class="rowlink">{DOC_META[d.doc_type].label} {d.doc_no}</a></td>
+                <td>{statusLabel(d.doc_type, d.status)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    ) : null
+  }
+
+  <section class="card p-4">
+    <h2 class="mb-3 font-semibold">Attachments</h2>
+    <Attachments client:visible ownerType="document" ownerId={doc.id} initial={doc.attachments ?? []} writable={writable && doc.status !== "void"} />
+  </section>
+
+  <p class="text-sm text-muted-foreground">
+    Last updated {formatDateTime(doc.updated_at)}{doc.created_by_name ? ` · created by ${doc.created_by_name}` : ""}
+  </p>
+</div>

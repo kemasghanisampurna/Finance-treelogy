@@ -83,7 +83,7 @@ describe("access control", () => {
         order by 1`,
     );
     expect(exposed.map((r) => r.proname)).toEqual([
-      "fin__bool", "fin__channel_key", "fin__date", "fin__doc_label", "fin__num",
+      "fin__bool", "fin__channel_key", "fin__date", "fin__doc_label", "fin__next_kinds", "fin__num",
       "fin__open_items", "fin__text", "fin__today", "fin__unit_cost", "fin__uuid",
     ]);
   });

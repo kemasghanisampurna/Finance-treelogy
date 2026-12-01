@@ -1,7 +1,7 @@
 ---
-import { DOC_META, docHref } from "@/lib/constants";
+import { DOC_META, URGENCY, docHref, statusLabel } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
-import type { ListRow } from "@/lib/types";
+import type { DocType, ListRow } from "@/lib/types";
 
 import Badge from "./Badge.astro";
 import DocStatus from "./DocStatus.astro";
@@ -21,9 +21,17 @@ interface Props {
   showTags?: boolean;
   /** Jurnal's expense list has no due-date column. */
   showDue?: boolean;
+  /** Orders, quotes and requests owe nothing: no balance column. */
+  showBalance?: boolean;
+  /** Requests: the staff member instead of a contact, and the urgency. */
+  requests?: boolean;
+  /** Heading of the due-date column ("Expiry date" for quotes). */
+  dueLabel?: string;
 }
-const { rows, contactLabel = "Contact", mode = "receivable", showType = false, showCategory = false } = Astro.props;
+const { rows, contactLabel = "Contact", mode = "receivable", showType = false, showCategory = false, requests = false, dueLabel = "Due date" } = Astro.props;
 const showDue = Astro.props.showDue ?? true;
+const showBalance = Astro.props.showBalance ?? true;
+const unpaidKind = (type: string) => type === "purchase_order" || type === "purchase_quote" || type === "purchase_request";
 const showTags = Astro.props.showTags || rows.some((doc) => (doc.tags?.length ?? 0) > 0);
 // Journal entries in the expense list open as journal entries, labelled as Jurnal labels them.
 const hrefOf = (doc: ListRow) => (doc.doc_type === "journal" ? `/jurnal/${doc.id}` : docHref(doc.doc_type, doc.id));
@@ -38,11 +46,12 @@ const numberOf = (doc: ListRow) =>
       <th>Number</th>
       {showType ? <th>Type</th> : null}
       {showCategory ? <th>Category</th> : null}
-      <th>{contactLabel}</th>
-      {mode === "receivable" ? (showDue ? <th>Due date</th> : null) : <th>Account</th>}
+      <th>{requests ? "Procurement staff" : contactLabel}</th>
+      {mode === "receivable" ? (showDue ? <th>{dueLabel}</th> : null) : <th>Account</th>}
+      {requests ? <th>Urgency</th> : null}
       <th>Status</th>
-      {mode === "receivable" ? <th class="right">Balance due</th> : null}
-      <th class="right">Total</th>
+      {mode === "receivable" && showBalance ? <th class="right">Balance due</th> : null}
+      {requests ? null : <th class="right">Total</th>}
       {showTags ? <th>Tags</th> : null}
     </tr>
   </thead>
@@ -57,15 +66,16 @@ const numberOf = (doc: ListRow) =>
           </td>
           {showType ? <td>{doc.doc_type === "journal" ? "Journal entry" : DOC_META[doc.doc_type].label}</td> : null}
           {showCategory ? <td class="max-w-56 truncate">{doc.category_id ? <a href={`/akun/${doc.category_id}`} class="rowlink" title={`Open account ${doc.category}`}>{doc.category}</a> : (doc.category ?? "–")}</td> : null}
-          <td class="max-w-64 truncate">{doc.contact_name ?? "–"}</td>
+          <td class="max-w-64 truncate">{requests ? ("requester" in doc && doc.requester) || "–" : (doc.contact_name ?? "–")}</td>
           {mode === "receivable" ? (
             showDue ? <td class="whitespace-nowrap">{doc.due_date ? formatDate(doc.due_date) : "–"}</td> : null
           ) : (
             <td class="max-w-56 truncate">{doc.doc_type === "transfer" ? `${doc.cash_account_name} → ${doc.to_account_name}` : (doc.cash_account_name ?? "–")}</td>
           )}
-          <td>{doc.status === "closed" ? <Badge tone="muted">Closed</Badge> : <DocStatus status={doc.status} dueDate={doc.due_date} />}</td>
-          {mode === "receivable" ? <td class="right"><Money value={doc.status === "void" ? 0 : doc.balance_due} dash /></td> : null}
-          <td class="right"><Money value={doc.total} /></td>
+          {requests ? <td>{"urgency" in doc && doc.urgency ? <Badge tone={URGENCY[doc.urgency].tone}>{URGENCY[doc.urgency].label}</Badge> : "–"}</td> : null}
+          <td>{doc.status === "closed" ? <Badge tone="muted">Closed</Badge> : unpaidKind(doc.doc_type) ? <Badge tone={doc.status === "open" ? "info" : "muted"}>{statusLabel(doc.doc_type as DocType, doc.status)}</Badge> : <DocStatus status={doc.status} dueDate={doc.due_date} />}</td>
+          {mode === "receivable" && showBalance ? <td class="right"><Money value={doc.status === "void" ? 0 : doc.balance_due} dash /></td> : null}
+          {requests ? null : <td class="right"><Money value={doc.total} /></td>}
           {showTags ? (
             <td>
               <span class="flex flex-wrap gap-1">

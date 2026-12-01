@@ -82,12 +82,10 @@ describe("omnichannel sales sync", () => {
     expect(await balance(db, "11.00.12")).toBe(1_050_000);
     // Consignment goes to its own receivable.
     expect(await balance(db, "15.00.01")).toBe(8_000_000);
-    // Sales at list price; Treelogy's own discounts are a cost in Sales Discount (41.02.01):
-    // S1 2 × 65,000, CS-001 10 × 100,000, TT1 150,000 + the 1,000,000 free gift.
-    expect(await balance(db, "41.01.01")).toBe(-(1_000_000 + 585_000 + 1_050_000 + 8_000_000 + 2_280_000));
-    expect(await balance(db, "41.02.01")).toBe(130_000 + 1_000_000 + 1_150_000);
-    expect(Number((await posting("shopee", "S1")).discount)).toBe(130_000);
-    expect(Number((await posting("shopify", "#W1")).discount)).toBe(0);
+    // Marketplace and typed-in discounts are not Treelogy's cost: those sales are booked net.
+    expect(await balance(db, "41.01.01")).toBe(-(1_000_000 + 585_000 + 1_050_000 + 8_000_000));
+    expect(await balance(db, "41.02.01")).toBe(0);
+    expect(Number((await posting("shopee", "S1")).discount)).toBe(0);
 
     expect(await posting("tokopedia", "T1")).toBeUndefined();
     expect(await posting("shopee", "S-OLD")).toBeUndefined();
@@ -198,7 +196,6 @@ describe("omnichannel sales sync", () => {
     await rpc(db, "fin_set_lock_date", day(-10));
     const before = await posting("shopee", "S1");
     const revenueBefore = await balance(db, "41.01.01");
-    const discountBefore = await balance(db, "41.02.01");
     await putOrder(db, {
       channel: "shopee", id: "S1", createdAt: at(-30), stage: "completed",
       lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 565_000, unitDiscount: 65_000 }],
@@ -215,9 +212,7 @@ describe("omnichannel sales sync", () => {
     expect(reversal.date).toBe(day(0));
     expect((await entry(after.entry_id)).date).toBe(day(0));
     expect(await balance(db, "11.00.11")).toBe(500_000);
-    // One unit fewer: 565,000 less list price and 65,000 less discount.
-    expect((await balance(db, "41.01.01")) - revenueBefore).toBe(565_000);
-    expect((await balance(db, "41.02.01")) - discountBefore).toBe(-65_000);
+    expect((await balance(db, "41.01.01")) - revenueBefore).toBe(500_000);
 
     // A cancellation in a closed period is a reversal too, never a void.
     await putOrder(db, {
@@ -299,14 +294,41 @@ describe("omnichannel sales sync", () => {
     // 1,170,000 goods include 11% PPN → 115,946; shipping carries none.
     expect(Number(w1.tax)).toBe(115_946);
     expect(Number(w1.gross)).toBe(1_190_000);
-    // A discount is taken ex-VAT: CS-001's 1,000,000 → 900,900.90.
-    const cs1 = await one<{ discount: string; tax: string }>(db,
-      "select discount, tax from public.fin_order_postings where channel = 'manual' and order_id = 'CS-001'");
-    expect(Number(cs1.discount)).toBe(900_900.9);
     expect(await balance(db, "22.01.01")).toBeLessThan(0);
     await rpc(db, "fin_save_settings", json({ is_pkp: false }));
     await sync();
     expect(await balance(db, "22.01.01")).toBe(0);
+  });
+});
+
+describe("Shopify discounts", () => {
+  it("books a Shopify discount to Sales Discount, ex-VAT when PKP, and only Shopify's", async () => {
+    await putOrder(db, {
+      channel: "shopify", id: "#W-DISC", createdAt: at(-5), stage: "to_ship",
+      lines: [{ sku: "OMC-180-001", qty: 2, unitPrice: 1_145_000, unitDiscount: 171_750 }],
+    });
+    const sales = await balance(db, "41.01.01");
+    await sync();
+    const p = await posting("shopify", "#W-DISC");
+    // The receivable is what the buyer pays; Sales at list price; the code's 343,500 is a cost.
+    expect(Number(p.gross)).toBe(2_290_000 - 343_500);
+    expect(Number(p.discount)).toBe(343_500);
+    expect(await balance(db, "41.02.01")).toBe(343_500);
+    expect((await balance(db, "41.01.01")) - sales).toBe(-2_290_000);
+
+    const tax = (await one<{ id: string }>(db, "select id from public.fin_taxes where name = 'PPN 11%'")).id;
+    await rpc(db, "fin_save_settings", json({ is_pkp: true, channel_tax_id: tax }));
+    await sync();
+    // 343,500 includes 11% PPN → 309,459.46 ex-VAT.
+    expect(Number((await posting("shopify", "#W-DISC")).discount)).toBe(309_459.46);
+    await rpc(db, "fin_save_settings", json({ is_pkp: false }));
+
+    await putOrder(db, {
+      channel: "shopify", id: "#W-DISC", createdAt: at(-5), stage: "cancelled",
+      lines: [{ sku: "OMC-180-001", qty: 2, unitPrice: 1_145_000, unitDiscount: 171_750 }],
+    });
+    await sync();
+    expect(await balance(db, "41.02.01")).toBe(0);
   });
 });
 

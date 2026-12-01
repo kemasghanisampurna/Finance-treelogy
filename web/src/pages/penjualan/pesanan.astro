@@ -36,10 +36,14 @@ const channel = channels.find((c) => c.channel === order.channel_key);
 const posting = order.posting;
 const date = posting?.order_date ?? order.created_at.slice(0, 10);
 const due = channel ? addDays(date, channel.term_days) : null;
-// Lines at list price; Treelogy's own discount is booked apart, to Sales Discount (41.02.01).
-const lineAmount = (l: Line) => l.unit_price * l.qty;
+// A Shopify discount is Treelogy's own cost, booked apart to Sales Discount (41.02.01), so
+// Shopify lines show list price and the discount comes off below the subtotal. A
+// marketplace's discount is not ours: those sales are booked net, line by line.
+// (Same rule as fin__post_order.)
+const discountApart = order.channel === "shopify";
+const lineAmount = (l: Line) => (discountApart ? l.unit_price : l.unit_price - l.unit_discount) * l.qty;
 const subtotal = order.lines.reduce((s, l) => s + lineAmount(l), 0);
-const discount = order.lines.reduce((s, l) => s + l.unit_discount * l.qty, 0);
+const discount = discountApart ? order.lines.reduce((s, l) => s + l.unit_discount * l.qty, 0) : 0;
 const discountAccount = order.discount_account;
 const status = !posting
   ? { label: "Not posted", tone: "muted" as const }

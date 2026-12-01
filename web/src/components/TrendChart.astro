@@ -1,0 +1,346 @@
+---
+/**
+ * Columns (and an optional line) over time, drawn on the server as plain SVG.
+ * The hover layer is a small script: a column highlight snaps to the nearest
+ * period and one tooltip lists every series there. Keyboard: Tab into the chart,
+ * then ←/→ (Home/End) move between periods. Every value is also in the data table.
+ *
+ * Chart rules followed (see the dataviz skill): one y-axis, columns ≤ 24px with a
+ * 4px rounded data-end and a square base, a 2px gap between touching columns,
+ * a 2px line with ringed dots, hairline gridlines, a legend above the plot, and
+ * text in text colors, never the series color.
+ */
+import { formatRupiah, formatRupiahCompact } from "@/lib/format";
+
+type Series = { name: string; color: string; values: number[]; kind?: "bar" | "line" };
+interface Props {
+  title: string;
+  /** Axis labels, short ("Nov 26"). */
+  labels: string[];
+  /** Tooltip headings, long ("November 2026"); defaults to labels. */
+  fullLabels?: string[];
+  series: Series[];
+  /** An extra line per period at the foot of the tooltip, e.g. a margin. */
+  notes?: (string | null)[];
+  height?: number;
+}
+const { title, labels, fullLabels = labels, series, notes = [], height = 260 } = Astro.props;
+
+const W = 760;
+const pad = { top: 14, right: 12, bottom: 30, left: 78 };
+const innerW = W - pad.left - pad.right;
+const innerH = height - pad.top - pad.bottom;
+const n = Math.max(labels.length, 1);
+const band = innerW / n;
+
+const bars = series.filter((s) => s.kind !== "line");
+const lines = series.filter((s) => s.kind === "line");
+
+// Round the axis to a tidy step so the gridlines carry readable figures.
+const all = series.flatMap((s) => s.values);
+const max = Math.max(1, ...all);
+const min = Math.min(0, ...all);
+const rawStep = (max - min) / 4;
+const magnitude = 10 ** Math.floor(Math.log10(rawStep || 1));
+const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rawStep) ?? rawStep;
+const top = Math.ceil(max / step) * step;
+const bottom = Math.floor(min / step) * step;
+const y = (value: number) => pad.top + innerH - ((value - bottom) / (top - bottom || 1)) * innerH;
+const ticks: number[] = [];
+for (let t = bottom; t <= top + step / 2; t += step) ticks.push(t);
+const tickLabel = (t: number) => (t === 0 ? "0" : formatRupiahCompact(t).replace("Rp ", ""));
+
+// Columns: capped at 24px, 2px apart, the group centred in its period.
+const GAP = 2;
+const barW = bars.length ? Math.max(3, Math.min(24, (band * 0.72 - GAP * (bars.length - 1)) / bars.length)) : 0;
+const groupW = bars.length * barW + (bars.length - 1) * GAP;
+const center = (i: number) => pad.left + band * i + band / 2;
+
+/** A column from the zero line to its value: rounded at the value end, square at the base. */
+function columnPath(x: number, w: number, value: number): string {
+  const base = y(0);
+  const end = y(value);
+  const h = Math.abs(end - base);
+  if (h < 0.5) return "";
+  const r = Math.min(4, w / 2, h);
+  const dir = value > 0 ? 1 : -1; // up for positive, down for negative
+  const tip = end + dir * r;
+  return `M${x},${base} V${tip} Q${x},${end} ${x + r},${end} H${x + w - r} Q${x + w},${end} ${x + w},${tip} V${base} Z`;
+}
+
+const linePath = (values: number[]) => values.map((v, i) => `${i ? "L" : "M"}${center(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+
+const summary = (i: number) =>
+  `${fullLabels[i]}: ${series.map((s) => `${s.name} ${formatRupiah(s.values[i] ?? 0, { parens: true })}`).join(", ")}${notes[i] ? `, ${notes[i]}` : ""}`;
+
+const payload = JSON.stringify({
+  w: W, left: pad.left, top: pad.top, band, labels: fullLabels, notes,
+  series: series.map((s) => ({ name: s.name, color: s.color, kind: s.kind ?? "bar", values: s.values })),
+});
+const titleId = `tc-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<figure class="tc relative" data-trend-chart={payload}>
+  <figcaption class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <span id={titleId} class="sr-only">{title}</span>
+    {series.map((s) => (
+      <span class="inline-flex items-center gap-1.5">
+        {s.kind === "line"
+          ? <span class="relative inline-block h-0.5 w-3.5 rounded-full" style={`background:${s.color}`}><span class="absolute top-1/2 left-1/2 size-2 -translate-1/2 rounded-full" style={`background:${s.color}`} /></span>
+          : <span class="size-2.5 rounded-[3px]" style={`background:${s.color}`} />}
+        {s.name}
+      </span>
+    ))}
+  </figcaption>
+
+  <div class="tc-plot">
+    <svg viewBox={`0 0 ${W} ${height}`} role="group" aria-labelledby={titleId} class="block h-auto w-full touch-pan-y select-none">
+      {/* Period highlight, behind everything. */}
+      {labels.map((_, i) => (
+        <rect class="tc-band" data-i={i} x={pad.left + band * i + 1} y={pad.top} width={band - 2} height={innerH} rx="6" />
+      ))}
+
+      {/* Gridlines and y-axis figures; the zero line is a step stronger. */}
+      {ticks.map((t) => (
+        <g>
+          <line x1={pad.left} x2={W - pad.right} y1={y(t)} y2={y(t)} class={t === 0 ? "tc-zero" : "tc-grid"} vector-effect="non-scaling-stroke" />
+          <text x={pad.left - 10} y={y(t)} dy="0.35em" text-anchor="end" class="tc-text tc-tick">{tickLabel(t)}</text>
+        </g>
+      ))}
+
+      {/* Columns, one group per period. */}
+      {labels.map((label, i) => (
+        <g class="tc-col" data-i={i}>
+          {bars.map((s, j) => (
+            <path d={columnPath(pad.left + band * i + (band - groupW) / 2 + j * (barW + GAP), barW, s.values[i] ?? 0)} fill={s.color} />
+          ))}
+          <text x={center(i)} y={height - 9} text-anchor="middle" class:list={["tc-text tc-x", { "tc-x-odd": i % 2 === 1 }]}>{label}</text>
+        </g>
+      ))}
+
+      {/* Lines: 2px, round joins; dots ringed in the surface color. */}
+      {lines.map((s) => (
+        <g>
+          <path d={linePath(s.values)} fill="none" stroke={s.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+          {s.values.map((v, i) => <circle class="tc-dot" data-i={i} cx={center(i)} cy={y(v)} r="4" fill={s.color} />)}
+        </g>
+      ))}
+
+      {/* Hit layer: a whole period is the target, never just the painted pixels. */}
+      {labels.map((_, i) => (
+        <rect class="tc-hit" data-hit={i} x={pad.left + band * i} y={pad.top} width={band} height={innerH + pad.bottom}
+          tabindex={i === labels.length - 1 ? 0 : -1} role="img" aria-label={summary(i)} />
+      ))}
+    </svg>
+    <div class="tc-tip" aria-hidden="true" hidden></div>
+  </div>
+
+  <details class="mt-3 text-xs" data-print="hide">
+    <summary class="cursor-pointer text-muted-foreground hover:text-foreground">Show data table</summary>
+    <div class="mt-2 overflow-x-auto">
+      <table class="tbl">
+        <caption class="sr-only">{title}</caption>
+        <thead><tr><th>Month</th>{series.map((s) => <th class="right">{s.name}</th>)}{notes.some(Boolean) ? <th class="right">Note</th> : null}</tr></thead>
+        <tbody>
+          {labels.map((_, i) => (
+            <tr>
+              <th scope="row" class="font-normal">{fullLabels[i]}</th>
+              {series.map((s) => <td class="right num">{formatRupiah(s.values[i] ?? 0, { parens: true })}</td>)}
+              {notes.some(Boolean) ? <td class="right num text-muted-foreground">{notes[i] ?? "–"}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</figure>
+
+<style>
+  .tc-plot { position: relative; container-type: inline-size; container-name: trend; }
+  .tc-text { font-size: 11px; fill: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .tc-grid { stroke: var(--border); stroke-width: 1; }
+  .tc-zero { stroke: color-mix(in oklab, var(--muted-foreground) 55%, transparent); stroke-width: 1; }
+  .tc-band { fill: var(--muted); opacity: 0; transition: opacity 120ms ease; }
+  .tc-band.is-active { opacity: 1; }
+  .tc-col path, .tc-dot { transition: opacity 120ms ease, transform 120ms ease; }
+  .tc-dot { stroke: var(--card); stroke-width: 2; paint-order: stroke; transform-box: fill-box; transform-origin: center; }
+  .tc-dot.is-active { transform: scale(1.4); }
+  svg.has-active .tc-col:not(.is-active) path,
+  svg.has-active .tc-dot:not(.is-active) { opacity: 0.4; }
+  svg.has-active .tc-col.is-active .tc-x { fill: var(--foreground); font-weight: 600; }
+  .tc-hit { fill: transparent; cursor: crosshair; outline: none; }
+  svg:has(.tc-hit:focus-visible) .tc-band.is-active { stroke: var(--ring); stroke-width: 2; }
+
+  /* The SVG scales down on small screens; grow its text so it stays ~11px on screen. */
+  @container trend (max-width: 600px) {
+    .tc-text { font-size: 16px; }
+    .tc-dot { r: 5; }
+  }
+  @container trend (max-width: 440px) {
+    .tc-text { font-size: 21px; }
+    .tc-x-odd { display: none; }
+    .tc-dot { r: 6; }
+  }
+
+  .tc-tip {
+    position: absolute; z-index: 10; top: 0; left: 0; min-width: 13rem; max-width: 18rem;
+    pointer-events: none; border: 1px solid var(--border); border-radius: 0.5rem;
+    background: var(--popover); color: var(--popover-foreground);
+    box-shadow: 0 6px 24px -8px rgb(0 0 0 / 0.25); padding: 0.5rem 0.75rem; font-size: 0.75rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .tc-tip { transition: transform 80ms ease-out; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tc-band, .tc-col path, .tc-dot { transition: none; }
+  }
+  @media print {
+    .tc-tip, .tc-band { display: none; }
+  }
+</style>
+
+<script>
+  import { formatRupiah } from "@/lib/format";
+
+  type Payload = {
+    w: number; left: number; top: number; band: number; labels: string[]; notes: (string | null)[];
+    series: { name: string; color: string; kind: "bar" | "line"; values: number[] }[];
+  };
+
+  function setup(fig: HTMLElement) {
+    const data = JSON.parse(fig.dataset.trendChart ?? "{}") as Payload;
+    const plotEl = fig.querySelector<HTMLElement>(".tc-plot");
+    const svgEl = fig.querySelector<SVGSVGElement>("svg");
+    const tipEl = fig.querySelector<HTMLElement>(".tc-tip");
+    if (!plotEl || !svgEl || !tipEl || !data.labels?.length) return;
+    const plot: HTMLElement = plotEl;
+    const svg: SVGSVGElement = svgEl;
+    const tip: HTMLElement = tipEl;
+    const hits = [...svg.querySelectorAll<SVGRectElement>(".tc-hit")];
+    const count = data.labels.length;
+    let active = -1;
+    let pinned = false; // a tap keeps the tooltip until the next tap elsewhere
+
+    // Built with textContent: labels and names are data, never markup.
+    function fill(i: number) {
+      tip.replaceChildren();
+      const head = document.createElement("p");
+      head.className = "mb-1.5 font-medium text-muted-foreground";
+      head.textContent = data.labels[i];
+      tip.append(head);
+      const list = document.createElement("dl");
+      list.className = "space-y-1";
+      for (const s of data.series) {
+        const row = document.createElement("div");
+        row.className = "flex items-center gap-2";
+        const key = document.createElement("span");
+        key.className = s.kind === "line" ? "h-0.5 w-3 shrink-0 rounded-full" : "h-2.5 w-1 shrink-0 rounded-full";
+        key.style.background = s.color;
+        const name = document.createElement("dt");
+        name.className = "text-muted-foreground";
+        name.textContent = s.name;
+        const value = document.createElement("dd");
+        value.className = "ml-auto pl-4 font-semibold tabular-nums text-foreground";
+        value.textContent = formatRupiah(s.values[i] ?? 0, { parens: true });
+        row.append(key, name, value);
+        list.append(row);
+      }
+      tip.append(list);
+      const note = data.notes?.[i];
+      if (note) {
+        const foot = document.createElement("p");
+        foot.className = "mt-1.5 border-t border-dashed pt-1.5 text-muted-foreground";
+        foot.textContent = note;
+        tip.append(foot);
+      }
+    }
+
+    function place(i: number) {
+      const box = svg.getBoundingClientRect();
+      const host = plot.getBoundingClientRect();
+      const scale = box.width / data.w;
+      const cx = box.left - host.left + (data.left + data.band * (i + 0.5)) * scale;
+      const half = (data.band * scale) / 2;
+      const width = tip.offsetWidth;
+      // Beside the column, flipping to the other side near the right edge.
+      let x = cx + half + 6;
+      if (x + width > host.width) x = cx - half - 6 - width;
+      x = Math.max(0, Math.min(x, host.width - width));
+      const y = box.top - host.top + data.top * scale;
+      tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+
+    function show(i: number) {
+      if (i === active) return;
+      active = i;
+      for (const el of svg.querySelectorAll(".is-active")) el.classList.remove("is-active");
+      for (const el of svg.querySelectorAll(`[data-i="${i}"]`)) el.classList.add("is-active");
+      svg.classList.add("has-active");
+      fill(i);
+      tip.hidden = false;
+      place(i);
+    }
+
+    function hide() {
+      active = -1;
+      pinned = false;
+      for (const el of svg.querySelectorAll(".is-active")) el.classList.remove("is-active");
+      svg.classList.remove("has-active");
+      tip.hidden = true;
+    }
+
+    // Snap to the nearest period from the pointer's x: the reader aims at a month, not a 20px column.
+    function indexAt(clientX: number) {
+      const box = svg.getBoundingClientRect();
+      const x = ((clientX - box.left) / box.width) * data.w;
+      const i = Math.floor((x - data.left) / data.band);
+      return i >= 0 && i < count ? i : -1;
+    }
+
+    svg.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch") return;
+      const i = indexAt(event.clientX);
+      if (i < 0) hide();
+      else show(i);
+    });
+    svg.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "touch" && !pinned) hide();
+    });
+    svg.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") return;
+      const i = indexAt(event.clientX);
+      if (i < 0) return hide();
+      show(i);
+      pinned = true;
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (pinned && !svg.contains(event.target as Node)) hide();
+    });
+
+    // Keyboard: one tab stop, arrows move between periods.
+    hits.forEach((hit, i) => {
+      hit.addEventListener("focus", () => show(i));
+      hit.addEventListener("blur", () => {
+        if (!hits.includes(document.activeElement as SVGRectElement)) hide();
+      });
+      hit.addEventListener("keydown", (event) => {
+        const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: count - 1 }[event.key];
+        if (event.key === "Escape") {
+          hide();
+          return;
+        }
+        if (next === undefined || next < 0 || next >= count) return;
+        event.preventDefault();
+        hits[i].setAttribute("tabindex", "-1");
+        hits[next].setAttribute("tabindex", "0");
+        hits[next].focus();
+      });
+    });
+
+    new ResizeObserver(() => {
+      if (active >= 0) place(active);
+    }).observe(plot);
+  }
+
+  for (const fig of document.querySelectorAll<HTMLElement>("[data-trend-chart]")) setup(fig);
+</script>

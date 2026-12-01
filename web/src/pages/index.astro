@@ -1,14 +1,15 @@
 ---
 import { AlertTriangleIcon, ArrowDownRightIcon, ArrowUpRightIcon, LandmarkIcon, PackageIcon, ScaleIcon, WalletIcon } from "lucide-react";
 
-import BarChart from "@/components/BarChart.astro";
 import Filters from "@/components/Filters.astro";
 import Money from "@/components/Money.astro";
 import PageHeader from "@/components/PageHeader.astro";
 import Section from "@/components/Section.astro";
+import ShareBar from "@/components/ShareBar.astro";
 import StatCard from "@/components/StatCard.astro";
+import TrendChart from "@/components/TrendChart.astro";
 import { batch } from "@/lib/api";
-import { describeRange, formatAmount, formatDate, formatDateTime, formatMonthShort, formatPercent, formatRupiah } from "@/lib/format";
+import { describeRange, formatAmount, formatDate, formatDateTime, formatMonth, formatMonthShort, formatPercent, formatRupiah } from "@/lib/format";
 import { canWrite } from "@/lib/permissions";
 import { rangeOf } from "@/lib/url";
 import App from "@/layouts/App.astro";
@@ -50,7 +51,9 @@ const change = (now: number, before: number) => (before === 0 ? null : ((now - b
 const revenueChange = change(pl.revenue, pl.prev_revenue);
 const netChange = change(net, prevNet);
 const channelMax = Math.max(1, ...dash.channels.map((c) => c.gross));
+const channelTotal = dash.channels.reduce((sum, c) => sum + c.gross, 0);
 const expenseMax = Math.max(1, ...dash.top_expenses.map((e) => e.amount));
+const expenseTotal = Math.max(pl.expense, dash.top_expenses.reduce((sum, e) => sum + e.amount, 0));
 const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice(0, 7) + "-01" || m.revenue !== 0 || m.expense !== 0);
 ---
 
@@ -136,17 +139,22 @@ const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice
       }
     </Section>
 
-    <Section title="12-month trend" description="Revenue, total expenses (COGS + operating) and net profit by month" class="xl:col-span-2">
+    <Section title="12-month trend" description="Revenue and total expenses (COGS, operating and other) as columns, net profit as the line. Hover a month for its figures." class="xl:col-span-2">
       {
         months.length > 0 ? (
-          <BarChart
+          <TrendChart
             title="Revenue, expenses and net profit by month"
             labels={months.map((m) => formatMonthShort(m.month))}
+            fullLabels={months.map((m) => formatMonth(m.month))}
             series={[
-              { name: "Revenue", color: "var(--chart-1)", values: months.map((m) => m.revenue + m.other_income) },
-              { name: "Expenses", color: "var(--chart-3)", values: months.map((m) => m.cogs + m.expense + m.other_expense) },
-              { name: "Net profit", color: "var(--chart-2)", values: months.map((m) => m.net) },
+              { name: "Revenue", color: "var(--series-revenue)", values: months.map((m) => m.revenue + m.other_income) },
+              { name: "Expenses", color: "var(--series-expense)", values: months.map((m) => m.cogs + m.expense + m.other_expense) },
+              { name: "Net profit", color: "var(--series-net)", kind: "line", values: months.map((m) => m.net) },
             ]}
+            notes={months.map((m) => {
+              const revenue = m.revenue + m.other_income;
+              return revenue > 0 ? `Net margin ${formatPercent((m.net / revenue) * 100)}` : null;
+            })}
           />
         ) : (
           <p class="text-muted-foreground">No transactions yet.</p>
@@ -160,7 +168,7 @@ const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice
         dash.channels.length > 0 ? (
           <table class="tbl">
             <thead>
-              <tr><th>Channel</th><th class="right">Orders</th><th class="right">Sales</th><th class="w-1/4" aria-hidden="true"></th><th class="right">Not yet paid out</th></tr>
+              <tr><th>Channel</th><th class="right">Orders</th><th class="right">Sales</th><th class="w-1/4"><span class="sr-only">Share of sales</span></th><th class="right">Not yet paid out</th></tr>
             </thead>
             <tbody>
               {dash.channels.map((c) => (
@@ -168,7 +176,7 @@ const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice
                   <td class="font-medium"><a href={`/penjualan?tab=pesanan&kanal=${encodeURIComponent(c.channel)}`} class="rowlink">{c.name}</a></td>
                   <td class="right num">{formatAmount(c.orders)}</td>
                   <td class="right"><Money value={c.gross} /></td>
-                  <td aria-hidden="true"><div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-chart-1" style={`width:${Math.max(2, (c.gross / channelMax) * 100)}%`} /></div></td>
+                  <td><ShareBar value={c.gross} max={channelMax} total={channelTotal} color="var(--series-revenue)" of="of channel sales" /></td>
                   <td class="right"><Money value={c.open_receivable} dash tone={c.open_receivable > 0 ? "default" : "muted"} /></td>
                 </tr>
               ))}
@@ -205,7 +213,7 @@ const months = dash.monthly.filter((m) => m.month >= dash.books_start_date.slice
                     <a href={`/akun/${e.account_id}`} class="truncate hover:underline">{e.name}</a>
                     <Money value={e.amount} />
                   </div>
-                  <div class="mt-1 h-1.5 rounded-full bg-muted" aria-hidden="true"><div class="h-1.5 rounded-full bg-chart-3" style={`width:${Math.max(2, (e.amount / expenseMax) * 100)}%`} /></div>
+                  <ShareBar value={e.amount} max={expenseMax} total={expenseTotal} color="var(--series-expense)" of="of expenses this period" size="sm" />
                 </li>
               ))}
             </ul>

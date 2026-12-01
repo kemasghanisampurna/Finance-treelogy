@@ -30,6 +30,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-series-revenue: var(--series-revenue);
+  --color-series-expense: var(--series-expense);
+  --color-series-net: var(--series-net);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -81,6 +84,11 @@
   --chart-3: #b9491a;
   --chart-4: #7a6bb0;
   --chart-5: #8a5a12;
+  /* Chart series, validated as a set (dataviz validate_palette.js, all pairs, on the
+     card surface): >= 3:1 contrast, CVD separation >= 10. One hue per measure. */
+  --series-revenue: #2b74c7;
+  --series-expense: #e0662a;
+  --series-net: #0e9a7e;
   --radius: 0.625rem;
   --sidebar: #1e2a27;
   --sidebar-foreground: #e6eae1;
@@ -121,6 +129,9 @@
   --chart-3: #f08a4b;
   --chart-4: #9d8fc4;
   --chart-5: #e2b252;
+  --series-revenue: #4a92e0;
+  --series-expense: #ec7a3c;
+  --series-net: #2fb58a;
   --sidebar: #141b19;
   --sidebar-foreground: #e6eae1;
   --sidebar-primary: #8fa97f;

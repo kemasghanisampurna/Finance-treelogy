@@ -15,7 +15,7 @@ const sync = (limit = 250) => rpc<Sync>(db, "fin_sync_channel_sales", limit);
 
 async function posting(channel: string, id: string) {
   const result = await rows<{
-    state: string; gross: string; shipping: string; cogs: string; entry_id: string | null; revision: number;
+    state: string; gross: string; shipping: string; discount: string; cogs: string; entry_id: string | null; revision: number;
     posted_date: string; settlement_id: string | null; channel_key: string; uncosted_lines: number; contact_id: string;
   }>(db, "select *, posted_date::text as posted_date from public.fin_order_postings where channel = $1 and order_id = $2", [channel, id]);
   return result[0];
@@ -82,7 +82,12 @@ describe("omnichannel sales sync", () => {
     expect(await balance(db, "11.00.12")).toBe(1_050_000);
     // Consignment goes to its own receivable.
     expect(await balance(db, "15.00.01")).toBe(8_000_000);
-    expect(await balance(db, "41.01.01")).toBe(-(1_000_000 + 585_000 + 1_050_000 + 8_000_000));
+    // Sales at list price; Treelogy's own discounts are a cost in Sales Discount (41.02.01):
+    // S1 2 × 65,000, CS-001 10 × 100,000, TT1 150,000 + the 1,000,000 free gift.
+    expect(await balance(db, "41.01.01")).toBe(-(1_000_000 + 585_000 + 1_050_000 + 8_000_000 + 2_280_000));
+    expect(await balance(db, "41.02.01")).toBe(130_000 + 1_000_000 + 1_150_000);
+    expect(Number((await posting("shopee", "S1")).discount)).toBe(130_000);
+    expect(Number((await posting("shopify", "#W1")).discount)).toBe(0);
 
     expect(await posting("tokopedia", "T1")).toBeUndefined();
     expect(await posting("shopee", "S-OLD")).toBeUndefined();
@@ -193,6 +198,7 @@ describe("omnichannel sales sync", () => {
     await rpc(db, "fin_set_lock_date", day(-10));
     const before = await posting("shopee", "S1");
     const revenueBefore = await balance(db, "41.01.01");
+    const discountBefore = await balance(db, "41.02.01");
     await putOrder(db, {
       channel: "shopee", id: "S1", createdAt: at(-30), stage: "completed",
       lines: [{ sku: "OMC-90-001", qty: 1, unitPrice: 565_000, unitDiscount: 65_000 }],
@@ -209,7 +215,9 @@ describe("omnichannel sales sync", () => {
     expect(reversal.date).toBe(day(0));
     expect((await entry(after.entry_id)).date).toBe(day(0));
     expect(await balance(db, "11.00.11")).toBe(500_000);
-    expect((await balance(db, "41.01.01")) - revenueBefore).toBe(500_000);
+    // One unit fewer: 565,000 less list price and 65,000 less discount.
+    expect((await balance(db, "41.01.01")) - revenueBefore).toBe(565_000);
+    expect((await balance(db, "41.02.01")) - discountBefore).toBe(-65_000);
 
     // A cancellation in a closed period is a reversal too, never a void.
     await putOrder(db, {
@@ -291,6 +299,10 @@ describe("omnichannel sales sync", () => {
     // 1,170,000 goods include 11% PPN → 115,946; shipping carries none.
     expect(Number(w1.tax)).toBe(115_946);
     expect(Number(w1.gross)).toBe(1_190_000);
+    // A discount is taken ex-VAT: CS-001's 1,000,000 → 900,900.90.
+    const cs1 = await one<{ discount: string; tax: string }>(db,
+      "select discount, tax from public.fin_order_postings where channel = 'manual' and order_id = 'CS-001'");
+    expect(Number(cs1.discount)).toBe(900_900.9);
     expect(await balance(db, "22.01.01")).toBeLessThan(0);
     await rpc(db, "fin_save_settings", json({ is_pkp: false }));
     await sync();
